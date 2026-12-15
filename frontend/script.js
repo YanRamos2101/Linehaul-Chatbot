@@ -23,6 +23,9 @@ let fotoSelecionada = null;
 // Trava de criacao: impede clique duplo no CDD
 let criandoViagem = false;
 
+// Trava de exclusao: impede dois DELETE simultaneos
+let excluindo = false;
+
 const chat = document.getElementById("chat");
 
 const API_URL = location.protocol === "file:"
@@ -44,17 +47,14 @@ function user(msg) {
 
 // ====================================
 // VALIDACAO DO NOME DO MOTORISTA
-// AJUSTE 1: sem numeros, minimo de 3 letras
 // ====================================
 function nomeMotoristaValido(texto) {
     const nome = String(texto || "").trim();
 
     if (nome.length < 3) return false;
 
-    // Nenhum digito
     if (/\d/.test(nome)) return false;
 
-    // So letras, espaco, ponto, apostrofo e hifen
     if (!/^[A-Za-zÀ-ÖØ-öø-ÿ'´`^~\s.-]+$/.test(nome)) return false;
 
     const letras = nome.match(/[A-Za-zÀ-ÖØ-öø-ÿ]/g) || [];
@@ -75,7 +75,6 @@ function nfValida(texto) {
 
 // ====================================
 // TRAVA DO BOTAO DE ETAPA
-// AJUSTE 3: botao inoperante durante a NF
 // ====================================
 function travarBotaoEtapa() {
     const btn = document.getElementById("btnEtapa");
@@ -116,10 +115,9 @@ async function obterLocalizacao() {
 }
 
 // ====================================
-// MODAL
+// MODAL DE ETAPA
 // ====================================
 function abrirModal() {
-    // AJUSTE 3: nao deixa avancar enquanto a NF nao for informada
     if (aguardandoNF) {
         bot("📦 Informe a NF antes de avançar a etapa.");
         document.getElementById("userInput").focus();
@@ -139,8 +137,148 @@ function fecharModal() {
 }
 
 // ====================================
+// EXCLUSAO DE VIAGEM
+// Ate a Saida ser registrada (statusEtapa < 4) a viagem pode ser
+// excluida. Depois disso o botao desaparece da tela.
+// ====================================
+const ETAPA_MAXIMA_EXCLUSAO = 4;
+
+function podeExcluirViagem() {
+    return statusEtapa < ETAPA_MAXIMA_EXCLUSAO;
+}
+
+function atualizarVisibilidadeExclusao() {
+    const btn = document.getElementById("btnExcluir");
+
+    if (!btn) return;
+
+    btn.style.display = podeExcluirViagem() ? "block" : "none";
+}
+
+function abrirExclusao() {
+    if (!podeExcluirViagem()) {
+        bot("⛔ A viagem já teve a saída registrada e não pode mais ser excluída.");
+        return;
+    }
+
+    const temViagem = !!viagem._id;
+    const temRascunho =
+        !temViagem && (viagem.motorista || viagem.placa || viagem.cdd);
+
+    if (!temViagem && !temRascunho) {
+        bot("⚠️ Nenhuma viagem para excluir.");
+        return;
+    }
+
+    const linhas = [];
+
+    if (temViagem) {
+        linhas.push("Motorista: " + (viagem.motorista || "-"));
+        linhas.push("Placa: " + (viagem.placa || "-"));
+        linhas.push("CDD: " + (viagem.cdd || "-"));
+        linhas.push("NF: " + (viagem.nf || "não informada"));
+        linhas.push("Etapa: " + statusEtapa + " de 10");
+    } else {
+        linhas.push("Cadastro ainda não enviado ao servidor.");
+        linhas.push("Motorista: " + (viagem.motorista || "-"));
+        linhas.push("Placa: " + (viagem.placa || "-"));
+        linhas.push("CDD: " + (viagem.cdd || "-"));
+    }
+
+    document.getElementById("textoExclusao").innerHTML =
+        linhas.map(function (linha) {
+            return escaparHTML(linha);
+        }).join("<br>") +
+        "<br><br>Digite <strong>EXCLUIR</strong> para confirmar.";
+
+    document.getElementById("confirmacaoExclusao").value = "";
+    document.getElementById("modalExclusao").classList.add("ativo");
+    document.getElementById("confirmacaoExclusao").focus();
+}
+
+function fecharExclusao() {
+    document.getElementById("modalExclusao").classList.remove("ativo");
+    document.getElementById("confirmacaoExclusao").value = "";
+}
+
+async function confirmarExclusao() {
+    if (excluindo) return;
+
+    if (!podeExcluirViagem()) {
+        fecharExclusao();
+        bot("⛔ A viagem já teve a saída registrada e não pode mais ser excluída.");
+        return;
+    }
+
+    const campo = document.getElementById("confirmacaoExclusao");
+    const digitado = campo.value.trim().toUpperCase();
+
+    if (digitado !== "EXCLUIR") {
+        bot("⚠️ Digite EXCLUIR para confirmar a exclusão.");
+        campo.value = "";
+        campo.focus();
+        return;
+    }
+
+    // Rascunho que nunca chegou ao servidor: basta limpar o celular
+    if (!viagem._id) {
+        fecharExclusao();
+        bot("🗑️ Cadastro descartado.");
+        novaViagem();
+        return;
+    }
+
+    excluindo = true;
+
+    try {
+        const resposta = await apiFetch(
+            `${API_URL}/movimentos/${viagem._id}`,
+            { method: "DELETE" }
+        );
+
+        let resultado = null;
+
+        try {
+            resultado = await resposta.json();
+        } catch (e) {
+            resultado = null;
+        }
+
+        if (resposta.status === 404) {
+            fecharExclusao();
+            bot("🗑️ Essa viagem já não existia no servidor.");
+            novaViagem();
+            return;
+        }
+
+        if (resposta.status === 403) {
+            fecharExclusao();
+            bot("⛔ " + ((resultado && resultado.erro) ||
+                "A viagem já teve a saída registrada e não pode mais ser excluída."));
+            return;
+        }
+
+        if (!resposta.ok || !resultado || !resultado.sucesso) {
+            fecharExclusao();
+            console.error("❌ Falha ao excluir viagem", resultado);
+            bot("⚠️ Não foi possível excluir. Verifique a conexão.");
+            return;
+        }
+
+        fecharExclusao();
+        bot("🗑️ Viagem excluída.");
+        novaViagem();
+    } catch (erro) {
+        fecharExclusao();
+        console.error("❌ Erro ao excluir viagem", erro);
+        bot("⚠️ Falha de conexão. A viagem pode não ter sido excluída.");
+    } finally {
+        excluindo = false;
+    }
+}
+
+// ====================================
 // CDD (OPCOES FIXAS)
-// AJUSTE 2: clique unico
 // ====================================
 const CDDS_VALIDOS = ["NIT", "PAV", "CTO", "CGR"];
 
@@ -169,7 +307,6 @@ function reativarOpcoesCDD() {
 }
 
 async function selecionarCDD(cdd, elemento) {
-    // Trava sincrona: dois toques rapidos nunca passam os dois
     if (criandoViagem || viagem._id) return;
 
     desativarOpcoesCDD();
@@ -195,7 +332,6 @@ async function registrarCDD(cdd) {
 
     await criarViagemMongo();
 
-    // Se a criacao falhou, devolve as opcoes para o operador
     if (!viagem._id) {
         reativarOpcoesCDD();
         return;
@@ -256,6 +392,9 @@ function atualizarBotao() {
         default:
             botao.innerText = "VIAGEM FINALIZADA";
     }
+
+    // Ponto unico de sincronizacao: o botao de excluir acompanha a etapa
+    atualizarVisibilidadeExclusao();
 }
 
 // ====================================
@@ -340,13 +479,11 @@ async function sendMessage() {
     const campo = document.getElementById("userInput");
     let texto = campo.value;
 
-    // Etapa de observacao: finaliza texto + foto juntos, mesmo sem texto
     if (aguardandoObservacao) {
         await finalizarObservacao();
         return;
     }
 
-    // AJUSTE 3: NF tem prioridade e valida antes de qualquer avanco
     if (aguardandoNF) {
         const nf = texto.trim();
 
@@ -417,7 +554,6 @@ async function sendMessage() {
 async function processar(texto) {
     switch (etapa) {
         case 0: {
-            // AJUSTE 1: nome sem numeros
             if (!nomeMotoristaValido(texto)) {
                 bot("⚠️ Informe o nome do motorista, sem números.");
                 document.getElementById("userInput").focus();
@@ -501,7 +637,6 @@ async function registrarEtapa() {
             bot("✅ Fim Carregamento registrado");
             bot("📦 Informe a NF para continuar:");
 
-            // AJUSTE 3: trava o botao enquanto espera a NF
             travarBotaoEtapa();
             document.getElementById("userInput").focus();
             return;
@@ -665,13 +800,15 @@ async function inicializarSistema() {
         document.getElementById("btnFoto").style.display = "block";
         document.getElementById("btnConfirmarObservacao").style.display = "block";
     }
+
+    // Garante o estado correto do botao ao abrir a tela
+    atualizarVisibilidadeExclusao();
 }
 
 inicializarSistema();
 
 // ====================================
 // FOTO (etapa 8 - observacao)
-// Redimensiona para no maximo 800px e comprime em JPEG 70%
 // ====================================
 document.getElementById("inputFoto").addEventListener("change", function (e) {
     const arquivo = e.target.files[0];
@@ -739,7 +876,6 @@ async function criarViagemMongo() {
             resultado = null;
         }
 
-        // Servidor bloqueou duplicidade: adota a viagem que ja existe
         if (resposta.status === 409 && resultado && resultado.dados && resultado.dados._id) {
             viagem._id = resultado.dados._id;
             salvarLocal();
@@ -785,7 +921,18 @@ async function atualizarMongo() {
             resultado = null;
         }
 
-        // Viagem encerrada pelo servidor por inatividade
+        if (
+            resposta.status === 403 &&
+            resultado &&
+            resultado.dados &&
+            resultado.dados.fechadaAutomaticamente
+        ) {
+            bot("⏱️ Esta viagem foi encerrada automaticamente após 6 horas sem movimentação.");
+            bot("🚚 Iniciando uma nova viagem.");
+            novaViagem();
+            return;
+        }
+
         if (
             resposta.status === 409 &&
             resultado &&
@@ -889,6 +1036,7 @@ function novaViagem() {
     aguardandoNF = false;
     aguardandoObservacao = false;
     criandoViagem = false;
+    excluindo = false;
 
     chat.innerHTML = "";
 
@@ -899,6 +1047,7 @@ function novaViagem() {
     document.getElementById("btnConfirmarObservacao").style.display = "none";
 
     liberarBotaoEtapa();
+    atualizarVisibilidadeExclusao();
 
     bot("🚚 Bem-vindo ao Fulfillment Linehaul");
     bot("👤 Informe o nome do motorista");

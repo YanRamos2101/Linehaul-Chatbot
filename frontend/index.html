@@ -25,7 +25,6 @@
         <div class="modal-content">
 
             <h3>Confirmar etapa</h3>
-
             <p id="textoConfirmacao"></p>
 
             <div class="modal-botoes">
@@ -40,6 +39,40 @@
                     class="btn-confirmar"
                     onclick="confirmarEtapa()">
                     Confirmar
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div id="modalExclusao" class="modal">
+
+        <div class="modal-content">
+
+            <h3>Excluir viagem</h3>
+            <p id="textoExclusao"></p>
+
+            <input
+                id="confirmacaoExclusao"
+                type="text"
+                placeholder="Digite EXCLUIR"
+                autocomplete="off"
+                autocapitalize="characters">
+
+            <div class="modal-botoes">
+
+                <button
+                    class="btn-cancelar"
+                    onclick="fecharExclusao()">
+                    Cancelar
+                </button>
+
+                <button
+                    class="btn-excluir"
+                    onclick="confirmarExclusao()">
+                    Excluir
                 </button>
 
             </div>
@@ -82,6 +115,15 @@
             onclick="abrirModal()">
 
             INÍCIO CARREGAMENTO
+
+        </button>
+
+        <button
+            id="btnExcluir"
+            type="button"
+            onclick="abrirExclusao()">
+
+            Excluir viagem
 
         </button>
 
