@@ -4,6 +4,7 @@
 function lerLocal(chave, padrao) {
     try {
         const valor = localStorage.getItem(chave);
+
         return valor ? JSON.parse(valor) : padrao;
     } catch {
         return padrao;
@@ -19,10 +20,83 @@ let statusEtapa = lerLocal("statusEtapa", 1);
 // Foto da observação (etapa 8)
 let fotoSelecionada = null;
 
+// Trava de criacao: impede clique duplo no CDD
+let criandoViagem = false;
+
 const chat = document.getElementById("chat");
 
+const API_URL = location.protocol === "file:"
+    ? "http://127.0.0.1:3000"
+    : "";
+
 // ====================================
-// AUTENTICAÇÃO
+// CHAT
+// ====================================
+function bot(msg) {
+    chat.innerHTML += `<div class="bot">${escaparHTML(msg)}</div>`;
+    chat.scrollTop = chat.scrollHeight;
+}
+
+function user(msg) {
+    chat.innerHTML += `<div class="user">${escaparHTML(msg)}</div>`;
+    chat.scrollTop = chat.scrollHeight;
+}
+
+// ====================================
+// VALIDACAO DO NOME DO MOTORISTA
+// AJUSTE 1: sem numeros, minimo de 3 letras
+// ====================================
+function nomeMotoristaValido(texto) {
+    const nome = String(texto || "").trim();
+
+    if (nome.length < 3) return false;
+
+    // Nenhum digito
+    if (/\d/.test(nome)) return false;
+
+    // So letras, espaco, ponto, apostrofo e hifen
+    if (!/^[A-Za-zÀ-ÖØ-öø-ÿ'´`^~\s.-]+$/.test(nome)) return false;
+
+    const letras = nome.match(/[A-Za-zÀ-ÖØ-öø-ÿ]/g) || [];
+
+    if (letras.length < 3) return false;
+
+    return true;
+}
+
+// ====================================
+// VALIDACAO DA NF
+// ====================================
+function nfValida(texto) {
+    const nf = String(texto || "").trim();
+
+    return /^[A-Za-z0-9.\-\/]{1,30}$/.test(nf);
+}
+
+// ====================================
+// TRAVA DO BOTAO DE ETAPA
+// AJUSTE 3: botao inoperante durante a NF
+// ====================================
+function travarBotaoEtapa() {
+    const btn = document.getElementById("btnEtapa");
+
+    if (!btn) return;
+
+    btn.disabled = true;
+    btn.classList.add("btn-etapa-travado");
+}
+
+function liberarBotaoEtapa() {
+    const btn = document.getElementById("btnEtapa");
+
+    if (!btn) return;
+
+    btn.disabled = false;
+    btn.classList.remove("btn-etapa-travado");
+}
+
+// ====================================
+// AUTENTICACAO / LOCALIZACAO
 // ====================================
 async function obterLocalizacao() {
     return new Promise((resolve, reject) => {
@@ -42,23 +116,21 @@ async function obterLocalizacao() {
 }
 
 // ====================================
-// CHAT
-// ====================================
-function bot(msg) {
-    chat.innerHTML += `<div class="bot">${escaparHTML(msg)}</div>`;
-    chat.scrollTop = chat.scrollHeight;
-}
-
-function user(msg) {
-    chat.innerHTML += `<div class="user">${escaparHTML(msg)}</div>`;
-    chat.scrollTop = chat.scrollHeight;
-}
-
 // MODAL
+// ====================================
 function abrirModal() {
+    // AJUSTE 3: nao deixa avancar enquanto a NF nao for informada
+    if (aguardandoNF) {
+        bot("📦 Informe a NF antes de avançar a etapa.");
+        document.getElementById("userInput").focus();
+        return;
+    }
+
     const etapaAtual = document.getElementById("btnEtapa").innerText;
+
     document.getElementById("textoConfirmacao").innerText =
         `Deseja registrar a etapa "${etapaAtual}"?`;
+
     document.getElementById("modalConfirmacao").classList.add("ativo");
 }
 
@@ -67,32 +139,73 @@ function fecharModal() {
 }
 
 // ====================================
-// CDD (OPÇÕES FIXAS)
+// CDD (OPCOES FIXAS)
+// AJUSTE 2: clique unico
 // ====================================
 const CDDS_VALIDOS = ["NIT", "PAV", "CTO", "CGR"];
 
 function mostrarOpcoesCDD() {
     const botoes = CDDS_VALIDOS.map(
         (cdd) =>
-            `<button class="opcao-cdd" onclick="selecionarCDD('${cdd}')">${cdd}</button>`
+            `<button class="opcao-cdd" type="button" onclick="selecionarCDD('${cdd}', this)">${cdd}</button>`
     ).join("");
+
     chat.innerHTML += `<div class="bot opcoes-cdd">${botoes}</div>`;
     chat.scrollTop = chat.scrollHeight;
 }
 
-function selecionarCDD(cdd) {
+function desativarOpcoesCDD() {
+    document.querySelectorAll(".opcao-cdd").forEach(function (opcao) {
+        opcao.disabled = true;
+        opcao.classList.add("opcao-desativada");
+    });
+}
+
+function reativarOpcoesCDD() {
+    document.querySelectorAll(".opcao-cdd").forEach(function (opcao) {
+        opcao.disabled = false;
+        opcao.classList.remove("opcao-desativada");
+    });
+}
+
+async function selecionarCDD(cdd, elemento) {
+    // Trava sincrona: dois toques rapidos nunca passam os dois
+    if (criandoViagem || viagem._id) return;
+
+    desativarOpcoesCDD();
+
+    if (elemento) {
+        elemento.classList.add("opcao-escolhida");
+    }
+
     user("📍 CDD: " + cdd);
-    registrarCDD(cdd);
+
+    await registrarCDD(cdd);
 }
 
 async function registrarCDD(cdd) {
+    if (viagem._id) {
+        console.warn("⛔ Viagem ja criada, ignorando segundo CDD");
+        return;
+    }
+
     viagem.cdd = cdd;
     etapa = 4;
     salvarLocal();
+
     await criarViagemMongo();
+
+    // Se a criacao falhou, devolve as opcoes para o operador
+    if (!viagem._id) {
+        reativarOpcoesCDD();
+        return;
+    }
+
     bot("✅ Viagem criada com CDD " + cdd + "!");
     bot("Agora utilize o botão da etapa.");
+
     document.getElementById("btnEtapa").style.display = "block";
+
     atualizarBotao();
     mostrarEtapaAtual();
 }
@@ -106,10 +219,8 @@ function salvarLocal() {
     localStorage.setItem("etapaCadastro", etapa);
 }
 
-const API_URL = "https://linehaul-chatbot.onrender.com";
-
 // ====================================
-// BOTÃO ETAPA
+// BOTAO ETAPA
 // ====================================
 function atualizarBotao() {
     const botao = document.getElementById("btnEtapa");
@@ -185,10 +296,11 @@ function mostrarEtapaAtual() {
 }
 
 // ====================================
-// OBSERVAÇÃO
+// OBSERVACAO
 // ====================================
 async function finalizarObservacao() {
     const texto = document.getElementById("userInput").value;
+
     viagem.observacao = texto.trim() || "Sem observações";
 
     if (fotoSelecionada) {
@@ -197,18 +309,22 @@ async function finalizarObservacao() {
 
     aguardandoObservacao = false;
     localStorage.setItem("aguardandoObservacao", false);
+
     statusEtapa = 9;
     viagem.statusEtapa = 9;
     salvarLocal();
+
     await atualizarMongo();
 
     document.getElementById("btnFoto").style.display = "none";
     document.getElementById("previewFoto").style.display = "none";
     document.getElementById("btnConfirmarObservacao").style.display = "none";
     document.getElementById("userInput").value = "";
+
     fotoSelecionada = null;
 
     bot("✅ Observação registrada.");
+
     atualizarBotao();
     mostrarEtapaAtual();
 }
@@ -221,11 +337,50 @@ function confirmarObservacao() {
 // ENVIO
 // ====================================
 async function sendMessage() {
-    let texto = document.getElementById("userInput").value;
+    const campo = document.getElementById("userInput");
+    let texto = campo.value;
 
-    // Etapa de observação: finaliza texto + foto juntos, mesmo sem texto
+    // Etapa de observacao: finaliza texto + foto juntos, mesmo sem texto
     if (aguardandoObservacao) {
         await finalizarObservacao();
+        return;
+    }
+
+    // AJUSTE 3: NF tem prioridade e valida antes de qualquer avanco
+    if (aguardandoNF) {
+        const nf = texto.trim();
+
+        if (!nf) {
+            bot("📦 Informe a NF para continuar.");
+            return;
+        }
+
+        if (!nfValida(nf)) {
+            bot("⚠️ NF inválida. Use apenas letras, números, ponto, barra ou hífen.");
+            campo.value = "";
+            campo.focus();
+            return;
+        }
+
+        user(nf);
+        campo.value = "";
+
+        viagem.nf = nf;
+        aguardandoNF = false;
+        localStorage.setItem("aguardandoNF", false);
+
+        statusEtapa = 3;
+        viagem.statusEtapa = 3;
+        salvarLocal();
+
+        await atualizarMongo();
+
+        liberarBotaoEtapa();
+
+        bot("✅ NF registrada: " + viagem.nf);
+
+        atualizarBotao();
+        mostrarEtapaAtual();
         return;
     }
 
@@ -246,25 +401,12 @@ async function sendMessage() {
             default:
                 bot("⚠️ Digite uma informação.");
         }
+
         return;
     }
 
     user(texto);
-    document.getElementById("userInput").value = "";
-
-    if (aguardandoNF) {
-        viagem.nf = texto.trim();
-        aguardandoNF = false;
-        localStorage.setItem("aguardandoNF", false);
-        statusEtapa = 3;
-        viagem.statusEtapa = 3;
-        salvarLocal();
-        await atualizarMongo();
-        bot("✅ NF registrada: " + viagem.nf);
-        atualizarBotao();
-        mostrarEtapaAtual();
-        return;
-    }
+    campo.value = "";
 
     processar(texto);
 }
@@ -274,27 +416,49 @@ async function sendMessage() {
 // ====================================
 async function processar(texto) {
     switch (etapa) {
-        case 0:
-            viagem.motorista = texto.trim();
+        case 0: {
+            // AJUSTE 1: nome sem numeros
+            if (!nomeMotoristaValido(texto)) {
+                bot("⚠️ Informe o nome do motorista, sem números.");
+                document.getElementById("userInput").focus();
+                return;
+            }
+
+            viagem.motorista = texto.trim().replace(/\s+/g, " ");
             etapa++;
             salvarLocal();
             bot("🚚 Informe a placa:");
             break;
-        case 1:
+        }
+
+        case 1: {
             viagem.placa = texto.trim().toUpperCase();
             etapa++;
             salvarLocal();
             bot("📍 Selecione o CDD:");
             mostrarOpcoesCDD();
             break;
-        case 2:
+        }
+
+        case 2: {
             const cdd = texto.trim().toUpperCase();
+
             if (!CDDS_VALIDOS.includes(cdd)) {
                 bot("⚠️ CDD inválido. Selecione uma das opções:");
                 mostrarOpcoesCDD();
                 break;
             }
+
+            if (viagem._id) {
+                console.warn("⛔ Viagem ja criada");
+                break;
+            }
+
             await registrarCDD(cdd);
+            break;
+        }
+
+        default:
             break;
     }
 }
@@ -322,6 +486,7 @@ async function registrarEtapa() {
             await atualizarMongo();
             bot("✅ Início Carregamento registrado");
             break;
+
         case 2:
             viagem.FimCarregamento = {
                 dataHora: new Date().toLocaleString()
@@ -329,11 +494,18 @@ async function registrarEtapa() {
             viagem.statusEtapa = 2;
             salvarLocal();
             await atualizarMongo();
+
             aguardandoNF = true;
             localStorage.setItem("aguardandoNF", true);
+
             bot("✅ Fim Carregamento registrado");
             bot("📦 Informe a NF para continuar:");
+
+            // AJUSTE 3: trava o botao enquanto espera a NF
+            travarBotaoEtapa();
+            document.getElementById("userInput").focus();
             return;
+
         case 3:
             viagem.Saida = {
                 dataHora: new Date().toLocaleString(),
@@ -346,6 +518,7 @@ async function registrarEtapa() {
             await atualizarMongo();
             bot("✅ Saída registrada");
             break;
+
         case 4:
             viagem.Chegada = {
                 dataHora: new Date().toLocaleString(),
@@ -358,6 +531,7 @@ async function registrarEtapa() {
             await atualizarMongo();
             bot("✅ Chegada registrada");
             break;
+
         case 5:
             viagem.InicioDescarga = {
                 dataHora: new Date().toLocaleString()
@@ -368,6 +542,7 @@ async function registrarEtapa() {
             await atualizarMongo();
             bot("✅ Início Descarga registrado");
             break;
+
         case 6:
             viagem.FimDescarga = {
                 dataHora: new Date().toLocaleString()
@@ -378,6 +553,7 @@ async function registrarEtapa() {
             await atualizarMongo();
             bot("✅ Fim Descarga registrada");
             break;
+
         case 7:
             viagem.FimConferencia = {
                 dataHora: new Date().toLocaleString()
@@ -386,14 +562,17 @@ async function registrarEtapa() {
             statusEtapa = 8;
             salvarLocal();
             await atualizarMongo();
+
             aguardandoObservacao = true;
             localStorage.setItem("aguardandoObservacao", true);
+
             bot("✅ Fim Conferência registrada");
             bot("📝 Alguma observação sobre a viagem?");
-            // Mostra os botões de foto e confirmação
+
             document.getElementById("btnFoto").style.display = "block";
             document.getElementById("btnConfirmarObservacao").style.display = "block";
             return;
+
         case 9:
             viagem.Retorno = {
                 dataHora: new Date().toLocaleString(),
@@ -408,6 +587,7 @@ async function registrarEtapa() {
             bot("✅ Viagem finalizada");
             novaViagem();
             return;
+
         default:
             bot("✅ Viagem já finalizada.");
     }
@@ -418,19 +598,14 @@ async function registrarEtapa() {
     }
 }
 
-async function buscarViagem(nf) {
-    try {
-        const resposta = await fetch(`${API_URL}/movimentos/nf/${nf}`);
-        if (!resposta.ok) {
-            return null;
-        }
-        return await resposta.json();
-    } catch (erro) {
-        console.error(erro);
-        return null;
-    }
+async function confirmarEtapa() {
+    fecharModal();
+    await registrarEtapa();
 }
 
+// ====================================
+// RECUPERAR CADASTRO
+// ====================================
 function recuperarCadastro() {
     switch (etapa) {
         case 0:
@@ -445,6 +620,7 @@ function recuperarCadastro() {
             bot("✅ Motorista já informado");
             bot("✅ Placa já informada");
             bot("📍 Informe o CDD:");
+            mostrarOpcoesCDD();
             break;
         case 3:
             bot("✅ Motorista já informado");
@@ -459,13 +635,8 @@ function recuperarCadastro() {
     }
 }
 
-async function confirmarEtapa() {
-    fecharModal();
-    await registrarEtapa();
-}
-
 // ====================================
-// INICIALIZAÇÃO
+// INICIALIZACAO
 // ====================================
 async function inicializarSistema() {
     if (viagem._id) {
@@ -485,9 +656,10 @@ async function inicializarSistema() {
 
     if (aguardandoNF) {
         bot("📦 Informe a NF para continuar:");
+        travarBotaoEtapa();
+        document.getElementById("userInput").focus();
     }
 
-    // Se recarregou a página no meio da observação, reaparece os botões
     if (aguardandoObservacao) {
         bot("📝 Alguma observação sobre a viagem?");
         document.getElementById("btnFoto").style.display = "block";
@@ -498,22 +670,26 @@ async function inicializarSistema() {
 inicializarSistema();
 
 // ====================================
-// FOTO (etapa 8 - observação)
-// Redimensiona para no máximo 800px e comprime em JPEG 70%
-// para não estourar o limite de 16MB do MongoDB
+// FOTO (etapa 8 - observacao)
+// Redimensiona para no maximo 800px e comprime em JPEG 70%
 // ====================================
 document.getElementById("inputFoto").addEventListener("change", function (e) {
     const arquivo = e.target.files[0];
+
     if (!arquivo) return;
 
     const leitor = new FileReader();
+
     leitor.onload = function (ev) {
         const img = new Image();
+
         img.onload = function () {
             const canvas = document.createElement("canvas");
             const escala = Math.min(1, 800 / Math.max(img.width, img.height));
+
             canvas.width = Math.round(img.width * escala);
             canvas.height = Math.round(img.height * escala);
+
             const ctx = canvas.getContext("2d");
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
@@ -523,27 +699,55 @@ document.getElementById("inputFoto").addEventListener("change", function (e) {
             preview.src = fotoSelecionada;
             preview.style.display = "block";
         };
+
         img.src = ev.target.result;
     };
+
     leitor.readAsDataURL(arquivo);
 });
 
 // ====================================
-// SALVAR NO MONGODB
+// MONGODB
 // ====================================
 async function criarViagemMongo() {
+    if (viagem._id) {
+        console.warn("⛔ Viagem ja criada, ignorando chamada duplicada");
+        return;
+    }
+
+    if (criandoViagem) {
+        console.warn("⛔ Criacao em andamento, ignorando clique repetido");
+        return;
+    }
+
+    criandoViagem = true;
+
     try {
-        const resposta = await fetch(`${API_URL}/movimentos`, {
+        const resposta = await apiFetch(`${API_URL}/movimentos`, {
             method: "POST",
             headers: {
-                "Content-Type": "application/json",
+                "Content-Type": "application/json"
             },
             body: JSON.stringify(viagem)
         });
 
-        const resultado = await resposta.json();
+        let resultado = null;
 
-        if (resultado.sucesso && resultado.dados && resultado.dados._id) {
+        try {
+            resultado = await resposta.json();
+        } catch (e) {
+            resultado = null;
+        }
+
+        // Servidor bloqueou duplicidade: adota a viagem que ja existe
+        if (resposta.status === 409 && resultado && resultado.dados && resultado.dados._id) {
+            viagem._id = resultado.dados._id;
+            salvarLocal();
+            console.warn("⛔ Duplicidade bloqueada pelo servidor, usando viagem existente");
+            return;
+        }
+
+        if (resultado && resultado.sucesso && resultado.dados && resultado.dados._id) {
             viagem._id = resultado.dados._id;
             salvarLocal();
         } else {
@@ -553,6 +757,8 @@ async function criarViagemMongo() {
     } catch (erro) {
         console.error("❌ Erro ao criar viagem", erro);
         bot("⚠️ Falha de conexão. A viagem pode não ter sido criada.");
+    } finally {
+        criandoViagem = false;
     }
 }
 
@@ -609,12 +815,14 @@ async function recuperarViagemMongo() {
             return null;
         }
 
-        const resposta = await fetch(`${API_URL}/movimentos/${viagem._id}`);
+        const resposta = await apiFetch(`${API_URL}/movimentos/${viagem._id}`);
+
         if (!resposta.ok) {
             return null;
         }
 
         const dados = await resposta.json();
+
         viagem = dados;
 
         if (viagem.statusEtapa) {
@@ -642,6 +850,7 @@ async function recuperarViagemMongo() {
         }
 
         salvarLocal();
+
         return viagem;
     } catch (erro) {
         console.error("❌ Erro ao recuperar viagem", erro);
@@ -649,18 +858,48 @@ async function recuperarViagemMongo() {
     }
 }
 
+async function buscarViagem(nf) {
+    try {
+        const resposta = await apiFetch(`${API_URL}/movimentos/nf/${nf}`);
+
+        if (!resposta.ok) {
+            return null;
+        }
+
+        return await resposta.json();
+    } catch (erro) {
+        console.error(erro);
+        return null;
+    }
+}
+
 function novaViagem() {
+    const operadorSalvo = localStorage.getItem("ultimoOperadorDescarga");
+
     localStorage.clear();
+
+    if (operadorSalvo) {
+        localStorage.setItem("ultimoOperadorDescarga", operadorSalvo);
+    }
+
     viagem = {};
     etapa = 0;
     statusEtapa = 1;
     fotoSelecionada = null;
+    aguardandoNF = false;
+    aguardandoObservacao = false;
+    criandoViagem = false;
+
     chat.innerHTML = "";
+
     document.getElementById("userInput").value = "";
     document.getElementById("btnEtapa").style.display = "none";
     document.getElementById("btnFoto").style.display = "none";
     document.getElementById("previewFoto").style.display = "none";
     document.getElementById("btnConfirmarObservacao").style.display = "none";
+
+    liberarBotaoEtapa();
+
     bot("🚚 Bem-vindo ao Fulfillment Linehaul");
     bot("👤 Informe o nome do motorista");
 }
