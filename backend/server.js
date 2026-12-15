@@ -169,6 +169,36 @@ const CAMPOS_PERMITIDOS = [
     "statusEtapa", "observacao", "foto"
 ];
 
+// ====================================
+// FUSO HORARIO
+// O servidor roda em UTC. "Hoje" precisa ser o dia de Brasilia,
+// senao o dia comeca as 21h da vespera e a contagem infla.
+// ====================================
+const FUSO_BR_OFFSET_MS = 3 * 3600 * 1000;
+
+function limitesDoDiaBRT(referencia) {
+    const base = referencia ? new Date(referencia) : new Date();
+    const parede = new Date(base.getTime() - FUSO_BR_OFFSET_MS);
+
+    const inicio = new Date(
+        Date.UTC(
+            parede.getUTCFullYear(),
+            parede.getUTCMonth(),
+            parede.getUTCDate()
+        ) + FUSO_BR_OFFSET_MS
+    );
+
+    return { inicio: inicio, fim: new Date(inicio.getTime() + 86400000 - 1) };
+}
+
+function inicioDoDiaBRT(dataTexto) {
+    const partes = String(dataTexto).split("-").map(Number);
+
+    return new Date(
+        Date.UTC(partes[0], partes[1] - 1, partes[2]) + FUSO_BR_OFFSET_MS
+    );
+}
+
 function filtrarCampos(corpo) {
     const dados = {};
 
@@ -199,12 +229,8 @@ app.post("/movimentos", exigirSessao("operacao", "lideranca"), async (req, res) 
         const dados = filtrarCampos(req.body);
 
         // 🔁 Detecção de recarga: 2ª+ viagem para o mesmo CDD no mesmo dia
-        if (dados.cdd) {
-            const inicioDoDia = new Date();
-            inicioDoDia.setHours(0, 0, 0, 0);
-
-            const fimDoDia = new Date();
-            fimDoDia.setHours(23, 59, 59, 999);
+                if (dados.cdd) {
+            const { inicio: inicioDoDia, fim: fimDoDia } = limitesDoDiaBRT();
 
             const viagensHoje = await Movimento.countDocuments({
                 cdd: dados.cdd,
@@ -413,11 +439,7 @@ app.get("/exportar", exigirSessao("lideranca"), async (req, res) => {
 // ====================================
 app.get("/resumo", exigirSessao("operacao", "lideranca"), async (req, res) => {
     try {
-        const inicioDoDia = new Date();
-        inicioDoDia.setHours(0, 0, 0, 0);
-
-        const fimDoDia = new Date();
-        fimDoDia.setHours(23, 59, 59, 999);
+        const { inicio: inicioDoDia, fim: fimDoDia } = limitesDoDiaBRT();
 
         const [viagensHoje, viagensAbertas, descargasHoje, descargasAbertas] =
             await Promise.all([
@@ -809,19 +831,17 @@ function montarFiltroDescarga(query) {
         filtro.operadorNome = new RegExp(termo, "i");
     }
 
-    if (query.de || query.ate) {
+        if (query.de || query.ate) {
         filtro.inicio = {};
 
         if (query.de) {
-            const de = new Date(query.de);
-            de.setHours(0, 0, 0, 0);
-            filtro.inicio.$gte = de;
+            filtro.inicio.$gte = inicioDoDiaBRT(query.de);
         }
 
         if (query.ate) {
-            const ate = new Date(query.ate);
-            ate.setHours(23, 59, 59, 999);
-            filtro.inicio.$lte = ate;
+            filtro.inicio.$lte = new Date(
+                inicioDoDiaBRT(query.ate).getTime() + 86400000 - 1
+            );
         }
     }
 
