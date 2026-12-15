@@ -104,8 +104,7 @@ const movimentoSchema = new mongoose.Schema(
         }
     },
     {
-        timestamps: true
-    }
-);
+    timestamps: { createdAt: "criadoEm", updatedAt: "atualizadoEm" }
+});
 
 module.exports = mongoose.model("Movimento", movimentoSchema);

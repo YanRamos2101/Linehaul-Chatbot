@@ -563,17 +563,36 @@ async function atualizarMongo() {
             return;
         }
 
-        const resposta = await fetch(`${API_URL}/movimentos/${viagem._id}`, {
+        const resposta = await apiFetch(`${API_URL}/movimentos/${viagem._id}`, {
             method: "PUT",
             headers: {
-                "Content-Type": "application/json",
+                "Content-Type": "application/json"
             },
             body: JSON.stringify(viagem)
         });
 
-        const resultado = await resposta.json();
+        let resultado = null;
 
-        if (!resposta.ok || !resultado.sucesso) {
+        try {
+            resultado = await resposta.json();
+        } catch (e) {
+            resultado = null;
+        }
+
+        // Viagem encerrada pelo servidor por inatividade
+        if (
+            resposta.status === 409 &&
+            resultado &&
+            resultado.dados &&
+            resultado.dados.fechadaAutomaticamente
+        ) {
+            bot("⏱️ Esta viagem foi encerrada automaticamente após 6 horas sem movimentação.");
+            bot("🚚 Iniciando uma nova viagem.");
+            novaViagem();
+            return;
+        }
+
+        if (!resposta.ok || !resultado || !resultado.sucesso) {
             console.error("❌ Falha ao salvar no servidor", resultado);
             bot("⚠️ Não foi possível salvar. Verifique a conexão.");
             return;

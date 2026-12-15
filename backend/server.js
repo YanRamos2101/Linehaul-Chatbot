@@ -283,6 +283,24 @@ app.get("/movimentos/:id", exigirSessao("operacao", "lideranca"), async (req, re
 // PUT /movimentos/:id
 app.put("/movimentos/:id", exigirSessao("operacao", "lideranca"), async (req, res) => {
     try {
+        const atual = await Movimento.findById(req.params.id)
+            .select("fechadaAutomaticamente statusEtapa");
+
+        if (!atual) {
+            return res.status(404).json({
+                sucesso: false,
+                erro: "Viagem não encontrada"
+            });
+        }
+
+        if (atual.fechadaAutomaticamente) {
+            return res.status(409).json({
+                sucesso: false,
+                erro: "Viagem encerrada automaticamente por inatividade.",
+                dados: { fechadaAutomaticamente: true }
+            });
+        }
+
         const movimento = await Movimento.findByIdAndUpdate(
             req.params.id,
             filtrarCampos(req.body),
@@ -909,6 +927,54 @@ app.get("/sessao", function (req, res) {
     }
 
     res.json({ sucesso: true, nivel: sessao.nivel });
+});
+
+// ====================================
+// ENCERRAMENTO AUTOMATICO POR INATIVIDADE
+// ====================================
+const HORAS_INATIVIDADE = Number(process.env.HORAS_INATIVIDADE || 6);
+const INTERVALO_VARREDURA_MS = 10 * 60 * 1000;
+
+async function encerrarViagensInativas() {
+    const limite = new Date(Date.now() - HORAS_INATIVIDADE * 3600 * 1000);
+
+    try {
+        const resultado = await Movimento.updateMany(
+            {
+                statusEtapa: { $lt: 10 },
+                $or: [
+                    { atualizadoEm: { $lt: limite } },
+                    {
+                        atualizadoEm: { $exists: false },
+                        criadoEm: { $lt: limite }
+                    }
+                ]
+            },
+            {
+                $set: {
+                    statusEtapa: 10,
+                    fechadaAutomaticamente: true,
+                    encerradaEm: new Date()
+                }
+            }
+        );
+
+        if (resultado.modifiedCount) {
+            console.log(
+                "⏱️ " + resultado.modifiedCount +
+                " viagem(ns) encerrada(s) por inatividade de " +
+                HORAS_INATIVIDADE + "h"
+            );
+        }
+    } catch (erro) {
+        console.error("Falha na varredura de inatividade:", erro.message);
+    }
+}
+
+app.listen(process.env.PORT, "0.0.0.0", () => {
+    console.log(`🚀 Servidor rodando na porta ${process.env.PORT}`);
+    encerrarViagensInativas();
+    setInterval(encerrarViagensInativas, INTERVALO_VARREDURA_MS);
 });
 
 app.listen(process.env.PORT, "0.0.0.0", () => {
