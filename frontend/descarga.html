@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Descarga de Veículos | CDR Fulfillment</title>
+
+    <link rel="stylesheet" href="nav.css">
+    <link rel="stylesheet" href="descarga.css">
+
+</head>
+
+<body data-page="descarga">
+
+    <div id="navHub"></div>
+
+    <div class="container">
+
+        <div class="header">
+
+            <img src="logo.png" alt="logo" class="logo">
+            <h1>Descarga de Veículos</h1>
+
+        </div>
+
+        <div id="aviso" class="aviso"></div>
+
+        <div id="formulario" class="card">
+
+            <label class="rotulo">Operador</label>
+            <div id="seletorOperador"></div>
+
+            <label class="rotulo">Placa do veículo</label>
+            <input
+                id="placa"
+                type="text"
+                placeholder="ABC1D23"
+                maxlength="8"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false">
+
+            <label class="rotulo">Indústria / fábrica</label>
+            <div id="seletorIndustria"></div>
+
+            <button id="btnIniciar" type="button" disabled>
+                INICIAR DESCARGA
+            </button>
+
+        </div>
+
+        <div id="painelAtivo" class="card card-ativo" hidden>
+
+            <div class="ativo-topo">
+                <span class="ativo-status">EM ANDAMENTO</span>
+            </div>
+
+            <h2 id="ativoPlaca" class="ativo-placa">-</h2>
+            <p id="ativoIndustria" class="ativo-linha">-</p>
+            <p id="ativoOperador" class="ativo-linha">-</p>
+
+            <div class="cronometro">
+                <span class="cronometro-valor" id="cronometro">00:00</span>
+                <span class="cronometro-rotulo">tempo de descarga</span>
+            </div>
+
+            <p id="ativoInicio" class="ativo-inicio"></p>
+
+            <label class="rotulo">Observação (opcional)</label>
+            <textarea
+                id="observacao"
+                rows="3"
+                placeholder="Avaria, divergência de quantidade, atraso..."></textarea>
+
+            <input type="file" id="inputFoto" accept="image/*" capture="environment" style="display:none">
+            <button id="btnFoto" type="button" class="btn-secundario">
+                📷 Adicionar foto
+            </button>
+
+            <img id="previewFoto" alt="Prévia da foto" hidden>
+
+            <button id="btnFinalizar" type="button">
+                FINALIZAR DESCARGA
+            </button>
+
+        </div>
+
+        <div id="concluido" class="card card-concluido" hidden>
+
+            <h2>Descarga finalizada</h2>
+            <p id="concluidoResumo"></p>
+            <button id="btnNova" type="button">
+                NOVA DESCARGA
+            </button>
+
+        </div>
+
+    </div>
+
+    <script src="nav.js"></script>
+    <script src="utils.js"></script>
+    <script src="descarga.js"></script>
+
+</body>
+
+</html>

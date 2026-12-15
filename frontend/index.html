@@ -11,46 +11,48 @@
 
     <title>Fulfillment Linehaul</title>
 
+    <link rel="stylesheet" href="nav.css">
     <link rel="stylesheet" href="style.css">
 
 </head>
 
-<div id="modalConfirmacao" class="modal">
+<body data-page="fulfillment">
 
-    <div class="modal-content">
+    <div id="navHub"></div>
 
-        <h3>Confirmar etapa</h3>
+    <div id="modalConfirmacao" class="modal">
 
-        <p id="textoConfirmacao"></p>
+        <div class="modal-content">
 
-        <div class="modal-botoes">
+            <h3>Confirmar etapa</h3>
 
-            <button
-                class="btn-cancelar"
-                onclick="fecharModal()">
-                Cancelar
-            </button>
+            <p id="textoConfirmacao"></p>
 
-            <button
-                class="btn-confirmar"
-                onclick="confirmarEtapa()">
-                Confirmar
-            </button>
+            <div class="modal-botoes">
+
+                <button
+                    class="btn-cancelar"
+                    onclick="fecharModal()">
+                    Cancelar
+                </button>
+
+                <button
+                    class="btn-confirmar"
+                    onclick="confirmarEtapa()">
+                    Confirmar
+                </button>
+
+            </div>
 
         </div>
 
     </div>
 
-</div> 
-
-
-<body>
-
     <div class="container">
 
         <div class="header">
 
-            <img src="logo.png" alt="logo" class="logo">   
+            <img src="logo.png" alt="logo" class="logo">
             <h1>Fulfillment Linehaul</h1>
 
         </div>
@@ -67,10 +69,12 @@
             <button onclick="sendMessage()">
                 Enviar
             </button>
+
             <input type="file" id="inputFoto" accept="image/*" capture="environment" style="display:none">
             <button id="btnFoto" type="button" onclick="document.getElementById('inputFoto').click()" style="display:none">📷 Adicionar foto</button>
             <img id="previewFoto" alt="Prévia da foto" style="display:none; max-width:150px; border-radius:8px; margin-top:8px">
             <button id="btnConfirmarObservacao" type="button" onclick="confirmarObservacao()" style="display:none">✅ Confirmar observação</button>
+
         </div>
 
         <button
@@ -82,6 +86,9 @@
         </button>
 
     </div>
+
+    <script src="sessao.js"></script>
+    <script src="nav.js"></script>
     <script src="utils.js"></script>
     <script src="script.js"></script>
 

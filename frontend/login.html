@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Entrar | CDR Fulfillment</title>
+
+    <link rel="stylesheet" href="login.css">
+
+</head>
+
+<body>
+
+    <div class="caixa">
+
+        <img src="logo.png" alt="logo" class="logo">
+
+        <h1>CDR Fulfillment</h1>
+        <p class="sub">Selecione o seu acesso</p>
+
+        <div class="niveis">
+
+            <button type="button" class="nivel ativo" data-nivel="operacao">
+                Operação
+            </button>
+
+            <button type="button" class="nivel" data-nivel="lideranca">
+                Liderança
+            </button>
+
+        </div>
+
+        <form id="formLogin">
+
+            <label class="rotulo" for="senha">Senha</label>
+
+            <input
+                id="senha"
+                type="password"
+                autocomplete="current-password"
+                required>
+
+            <button type="submit" id="btnEntrar">
+                ENTRAR
+            </button>
+
+        </form>
+
+        <p id="erro" class="erro"></p>
+
+    </div>
+
+    <script src="login.js"></script>
+
+</body>
+
+</html>

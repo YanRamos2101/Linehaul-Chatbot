@@ -1,0 +1,337 @@
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&display=swap');
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #0B0B0B;
+    color: white;
+    font-family: 'Montserrat', sans-serif;
+}
+
+.container {
+    width: 100%;
+    max-width: 560px;
+    margin: auto;
+    padding: 20px 20px 60px;
+}
+
+.header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 20px;
+}
+
+.logo {
+    width: 150px;
+    height: auto;
+    margin-bottom: 10px;
+}
+
+.header h1 {
+    margin: 0;
+    color: #FFE600;
+    font-size: 20px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.card {
+    background: #151515;
+    border: 1px solid #222;
+    border-radius: 15px;
+    padding: 18px;
+    margin-bottom: 15px;
+}
+
+.rotulo {
+    display: block;
+    margin: 16px 0 8px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #9a9a9a;
+}
+
+.rotulo:first-child {
+    margin-top: 0;
+}
+
+input[type="text"],
+textarea {
+    width: 100%;
+    padding: 15px;
+    background: #1A1A1A;
+    border: 2px solid #FFE600;
+    border-radius: 10px;
+    color: white;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 16px;
+}
+
+textarea {
+    border: 2px solid #333;
+    resize: vertical;
+}
+
+input[type="text"]:focus,
+textarea:focus {
+    outline: none;
+    border-color: #FFD000;
+}
+
+#placa {
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    font-weight: 700;
+}
+
+button {
+    border: none;
+    background: #FFE600;
+    color: black;
+    font-family: 'Montserrat', sans-serif;
+    font-weight: bold;
+    font-size: 16px;
+    padding: 16px;
+    border-radius: 12px;
+    cursor: pointer;
+    width: 100%;
+    margin-top: 20px;
+}
+
+button:hover {
+    background: #FFD000;
+}
+
+button:disabled {
+    background: #333;
+    color: #777;
+    cursor: not-allowed;
+}
+
+.btn-secundario {
+    background: #1A1A1A;
+    color: #FFE600;
+    border: 2px solid #FFE600;
+    font-size: 14px;
+    padding: 13px;
+    margin-top: 12px;
+}
+
+.btn-secundario:hover {
+    background: #222;
+}
+
+/* =========================
+   SELETOR COM BUSCA
+========================= */
+
+.seletor {
+    position: relative;
+}
+
+.seletor-campo {
+    width: 100%;
+    padding: 15px;
+    background: #1A1A1A;
+    border: 2px solid #FFE600;
+    border-radius: 10px;
+    color: white;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 16px;
+}
+
+.seletor-campo::placeholder {
+    color: #777;
+    font-weight: 400;
+}
+
+.seletor-campo:focus {
+    outline: none;
+    border-color: #FFD000;
+}
+
+.seletor-campo.selecionado {
+    font-weight: 700;
+}
+
+.seletor-lista {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    max-height: 240px;
+    overflow-y: auto;
+    background: #1A1A1A;
+    border: 1px solid #333;
+    border-radius: 10px;
+    z-index: 50;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+.seletor-item {
+    padding: 13px 15px;
+    font-size: 15px;
+    cursor: pointer;
+    border-bottom: 1px solid #242424;
+}
+
+.seletor-item:last-child {
+    border-bottom: none;
+}
+
+.seletor-item:hover,
+.seletor-item.ativo {
+    background: #FFE600;
+    color: black;
+    font-weight: 700;
+}
+
+.seletor-vazio {
+    padding: 13px 15px;
+    font-size: 14px;
+    color: #888;
+}
+
+/* =========================
+   PAINEL ATIVO
+========================= */
+
+.card-ativo {
+    border: 1px solid #FFE600;
+}
+
+.ativo-topo {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.ativo-status {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    background: #FFE600;
+    color: black;
+    padding: 5px 10px;
+    border-radius: 999px;
+}
+
+.ativo-placa {
+    margin: 6px 0 8px;
+    font-size: 30px;
+    color: #FFE600;
+    letter-spacing: 3px;
+}
+
+.ativo-linha {
+    margin: 0 0 4px;
+    font-size: 14px;
+    color: #c4c4c4;
+}
+
+.cronometro {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 18px 0 10px;
+    padding: 14px;
+    background: #1A1A1A;
+    border-radius: 12px;
+}
+
+.cronometro-valor {
+    font-size: 34px;
+    font-weight: 700;
+    color: #FFE600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.cronometro-rotulo {
+    margin-top: 4px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #8a8a8a;
+}
+
+.ativo-inicio {
+    margin: 0;
+    font-size: 12px;
+    color: #8a8a8a;
+    text-align: center;
+}
+
+#previewFoto {
+    display: block;
+    max-width: 150px;
+    border-radius: 10px;
+    margin-top: 12px;
+}
+
+/* =========================
+   CONCLUIDO
+========================= */
+
+.card-concluido {
+    border: 1px solid #2e7d32;
+    text-align: center;
+}
+
+.card-concluido h2 {
+    margin: 0 0 10px;
+    font-size: 18px;
+    color: #6fdc7a;
+}
+
+.card-concluido p {
+    margin: 0;
+    font-size: 14px;
+    color: #c4c4c4;
+    line-height: 1.6;
+}
+
+.aviso {
+    display: none;
+    padding: 12px 15px;
+    border-radius: 10px;
+    font-size: 14px;
+    margin-bottom: 15px;
+    line-height: 1.5;
+}
+
+.aviso.visivel {
+    display: block;
+}
+
+.aviso.erro {
+    background: #2a1212;
+    border: 1px solid #b3261e;
+    color: #ff9a9a;
+}
+
+.aviso.alerta {
+    background: #2a2410;
+    border: 1px solid #FFE600;
+    color: #FFE600;
+}
+
+@media (max-width: 600px) {
+    .logo {
+        width: 110px;
+    }
+
+    .header h1 {
+        font-size: 18px;
+    }
+
+    .ativo-placa {
+        font-size: 26px;
+    }
+}

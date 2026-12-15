@@ -24,8 +24,6 @@ const chat = document.getElementById("chat");
 // ====================================
 // AUTENTICAÇÃO
 // ====================================
-const API_TOKEN = "2XnC08mtypNCR9rs";
-
 async function obterLocalizacao() {
     return new Promise((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(
@@ -539,7 +537,6 @@ async function criarViagemMongo() {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
-                "x-token": API_TOKEN
             },
             body: JSON.stringify(viagem)
         });
@@ -570,7 +567,6 @@ async function atualizarMongo() {
             method: "PUT",
             headers: {
                 "Content-Type": "application/json",
-                "x-token": API_TOKEN
             },
             body: JSON.stringify(viagem)
         });

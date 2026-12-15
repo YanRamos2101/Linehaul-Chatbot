@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hub Operacional | CDR Fulfillment</title>
+
+    <link rel="stylesheet" href="nav.css">
+    <link rel="stylesheet" href="home.css">
+
+</head>
+
+<body data-page="home">
+
+    <div id="navHub"></div>
+
+    <div class="hub">
+
+        <div class="hub-header">
+
+            <img src="logo.png" alt="logo" class="hub-logo">
+            <h1>Hub Operacional</h1>
+            <p>Escolha o módulo da sua rotina</p>
+
+        </div>
+
+        <div class="painel" aria-label="Resumo do dia">
+
+            <div class="painel-item">
+                <span class="painel-valor" id="resumoViagensHoje">0</span>
+                <span class="painel-rotulo">Viagens hoje</span>
+            </div>
+
+            <div class="painel-item">
+                <span class="painel-valor" id="resumoViagensAbertas">0</span>
+                <span class="painel-rotulo">Em andamento</span>
+            </div>
+
+            <div class="painel-item">
+                <span class="painel-valor" id="resumoDescargasHoje">0</span>
+                <span class="painel-rotulo">Descargas hoje</span>
+            </div>
+
+            <span class="painel-status" id="resumoStatus"></span>
+
+        </div>
+
+        <div class="modulos">
+
+            <a class="modulo" href="index.html">
+                <span class="modulo-icone">🚛</span>
+                <h2>Fulfillment Linehaul</h2>
+                <p>Registro das etapas da viagem pelo motorista</p>
+                <span class="modulo-acao">Abrir</span>
+            </a>
+
+            <a class="modulo" href="consultas.html">
+                <span class="modulo-icone">🔎</span>
+                <h2>Consulta de Viagens</h2>
+                <p>Acompanhamento da liderança e extração em Excel</p>
+                <span class="modulo-acao">Abrir</span>
+            </a>
+
+            <div class="modulo modulo-bloqueado">
+                <span class="modulo-icone">🏗️</span>
+                <h2>Descarga de Veículos</h2>
+                <p>Registro de descarga pelos operadores de empilhadeira</p>
+                <span class="modulo-acao">Em breve</span>
+            </div>
+
+            <div class="modulo modulo-bloqueado">
+                <span class="modulo-icone">💬</span>
+                <h2>Assistente Operacional</h2>
+                <p>Dúvidas sobre padrões, regras e segurança da unidade</p>
+                <span class="modulo-acao">Em breve</span>
+            </div>
+
+        </div>
+
+    </div>
+
+    <script src="nav.js"></script>
+    <script src="home.js"></script>
+
+</body>
+
+</html>

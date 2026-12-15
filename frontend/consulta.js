@@ -3,12 +3,9 @@ const API_URL = "https://linehaul-chatbot.onrender.com";
 // ====================================
 // EXPORTAÇÃO EXCEL (a rota /exportar exige token)
 // ====================================
-const API_TOKEN = "2XnC08mtypNCR9rs"; // MESMA chave do servidor e do script.js
-
 async function exportarExcel() {
     try {
         const resposta = await fetch(`${API_URL}/exportar`, {
-            headers: { "x-token": API_TOKEN }
         });
 
         if (!resposta.ok) {

@@ -1,0 +1,134 @@
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&display=swap');
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0B0B0B;
+    color: white;
+    font-family: 'Montserrat', sans-serif;
+    padding: 20px;
+}
+
+.caixa {
+    width: 100%;
+    max-width: 380px;
+    background: #151515;
+    border: 1px solid #222;
+    border-radius: 15px;
+    padding: 28px 22px;
+    text-align: center;
+}
+
+.logo {
+    width: 130px;
+    height: auto;
+    margin-bottom: 12px;
+}
+
+h1 {
+    margin: 0;
+    font-size: 19px;
+    color: #FFE600;
+}
+
+.sub {
+    margin: 8px 0 22px;
+    font-size: 13px;
+    color: #9a9a9a;
+}
+
+.niveis {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.nivel {
+    flex: 1;
+    padding: 13px 10px;
+    background: #1A1A1A;
+    color: #c4c4c4;
+    border: 2px solid #333;
+    border-radius: 10px;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.nivel:hover {
+    border-color: #555;
+}
+
+.nivel.ativo {
+    background: #FFE600;
+    border-color: #FFE600;
+    color: black;
+}
+
+.rotulo {
+    display: block;
+    text-align: left;
+    margin-bottom: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: #9a9a9a;
+}
+
+input[type="password"] {
+    width: 100%;
+    padding: 15px;
+    background: #1A1A1A;
+    border: 2px solid #FFE600;
+    border-radius: 10px;
+    color: white;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 18px;
+    letter-spacing: 3px;
+}
+
+input[type="password"]:focus {
+    outline: none;
+    border-color: #FFD000;
+}
+
+#btnEntrar {
+    width: 100%;
+    margin-top: 16px;
+    padding: 16px;
+    background: #FFE600;
+    color: black;
+    border: none;
+    border-radius: 12px;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+#btnEntrar:hover {
+    background: #FFD000;
+}
+
+#btnEntrar:disabled {
+    background: #333;
+    color: #777;
+    cursor: not-allowed;
+}
+
+.erro {
+    margin: 16px 0 0;
+    font-size: 13px;
+    color: #ff9a9a;
+    min-height: 18px;
+    line-height: 1.4;
+}

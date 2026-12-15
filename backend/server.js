@@ -6,14 +6,143 @@ const path = require("path");
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
+const crypto = require("crypto");
 const ExcelJS = require("exceljs");
+
 const Movimento = require("./models/movimento");
+const Operador = require("./models/operador");
+const Industria = require("./models/industria");
+const Descarga = require("./models/descarga");
+const { normalizarPlaca, placaValida } = require("./models/descarga");
 
 const app = express();
 
 app.use(cors());
 // Limite maior para aceitar a foto em Base64 (padrão é 100KB)
 app.use(express.json({ limit: "10mb" }));
+
+// ====================================
+// SESSAO E CONTROLE DE ACESSO
+// ====================================
+const SESSAO_SEGREDO = process.env.SESSAO_SEGREDO;
+const SESSAO_HORAS = 12;
+
+if (!SESSAO_SEGREDO || SESSAO_SEGREDO.length < 32) {
+    console.error("❌ SESSAO_SEGREDO ausente ou com menos de 32 caracteres no atlas.env");
+    process.exit(1);
+}
+
+app.set("trust proxy", 1);
+
+function iguaisSeguro(a, b) {
+    const ha = crypto.createHash("sha256").update(String(a)).digest();
+    const hb = crypto.createHash("sha256").update(String(b)).digest();
+    return crypto.timingSafeEqual(ha, hb);
+}
+
+function assinarSessao(payload) {
+    return crypto
+        .createHmac("sha256", SESSAO_SEGREDO)
+        .update(payload)
+        .digest("base64url");
+}
+
+function criarSessao(nivel) {
+    const payload = Buffer.from(
+        JSON.stringify({
+            nivel: nivel,
+            expira: Date.now() + SESSAO_HORAS * 3600 * 1000
+        })
+    ).toString("base64url");
+
+    return payload + "." + assinarSessao(payload);
+}
+
+function lerSessao(valor) {
+    if (!valor) return null;
+
+    const partes = String(valor).split(".");
+    if (partes.length !== 2) return null;
+
+    const payload = partes[0];
+    const assinatura = partes[1];
+
+    if (!iguaisSeguro(assinatura, assinarSessao(payload))) return null;
+
+    let dados;
+
+    try {
+        dados = JSON.parse(Buffer.from(payload, "base64url").toString());
+    } catch (e) {
+        return null;
+    }
+
+    if (!dados.expira || Date.now() > dados.expira) return null;
+
+    return dados;
+}
+
+function lerCookies(req) {
+    const cookies = {};
+    const bruto = req.headers.cookie;
+
+    if (!bruto) return cookies;
+
+    bruto.split(";").forEach(function (parte) {
+        const i = parte.indexOf("=");
+        if (i === -1) return;
+        cookies[parte.slice(0, i).trim()] = decodeURIComponent(
+            parte.slice(i + 1).trim()
+        );
+    });
+
+    return cookies;
+}
+
+function exigirSessao(...niveis) {
+    return function (req, res, next) {
+        const sessao = lerSessao(lerCookies(req).sessao);
+
+        if (!sessao) {
+            return res.status(401).json({
+                sucesso: false,
+                erro: "Sessao expirada ou inexistente."
+            });
+        }
+
+        if (niveis.length && niveis.indexOf(sessao.nivel) === -1) {
+            return res.status(403).json({
+                sucesso: false,
+                erro: "Sem permissao para esta acao."
+            });
+        }
+
+        req.sessao = sessao;
+        next();
+    };
+}
+
+// Protecao das paginas HTML: sem sessao, redireciona para o login
+const ARQUIVOS_LIVRES = [
+    "/login.html",
+    "/login.css",
+    "/login.js",
+    "/logo.png",
+    "/favicon.ico"
+];
+
+app.use(function (req, res, next) {
+    const ehPagina = req.path === "/" || req.path.endsWith(".html");
+
+    if (!ehPagina) return next();
+    if (ARQUIVOS_LIVRES.indexOf(req.path) !== -1) return next();
+    if (lerSessao(lerCookies(req).sessao)) return next();
+
+    return res.redirect(
+        "/login.html?voltar=" + encodeURIComponent(req.originalUrl)
+    );
+});
+
 app.use(
     express.static(
         path.join(__dirname, "../frontend")
@@ -29,17 +158,8 @@ mongoose.connect(process.env.MONGODB_URI)
     });
 
 // ====================================
-// AUTENTICAÇÃO (Passo 4)
+// CAMPOS PERMITIDOS
 // ====================================
-function exigirToken(req, res, next) {
-    const token = req.headers["x-token"];
-    if (token !== process.env.API_TOKEN) {
-        return res.status(401).json({ erro: "Não autorizado" });
-    }
-    next();
-}
-
-// Campos permitidos para criação/atualização (Passo 5)
 // NOTA: ehRecarga NÃO está aqui de propósito — o servidor é a única
 // fonte da verdade para esse campo, evitando que o cliente o falsifique.
 const CAMPOS_PERMITIDOS = [
@@ -51,23 +171,30 @@ const CAMPOS_PERMITIDOS = [
 
 function filtrarCampos(corpo) {
     const dados = {};
+
     CAMPOS_PERMITIDOS.forEach(campo => {
         if (corpo[campo] !== undefined) {
             dados[campo] = corpo[campo];
         }
     });
+
     return dados;
 }
 
 // ====================================
-// ROTAS
+// ROTAS BASICAS
 // ====================================
-app.get("/", (req, res) => {
-    res.send("API funcionando!");
+// Health check: fora do bloqueio de paginas porque nao termina em .html
+app.get("/health", (req, res) => {
+    res.json({ sucesso: true, servico: "linehaul" });
 });
 
-// POST /movimentos (Passo 4 + 5 + detecção de recarga)
-app.post("/movimentos", exigirToken, async (req, res) => {
+// ====================================
+// MOVIMENTOS
+// ====================================
+
+// POST /movimentos
+app.post("/movimentos", exigirSessao("operacao", "lideranca"), async (req, res) => {
     try {
         const dados = filtrarCampos(req.body);
 
@@ -75,6 +202,7 @@ app.post("/movimentos", exigirToken, async (req, res) => {
         if (dados.cdd) {
             const inicioDoDia = new Date();
             inicioDoDia.setHours(0, 0, 0, 0);
+
             const fimDoDia = new Date();
             fimDoDia.setHours(23, 59, 59, 999);
 
@@ -89,6 +217,7 @@ app.post("/movimentos", exigirToken, async (req, res) => {
         }
 
         const movimento = await Movimento.create(dados);
+
         res.status(201).json({
             sucesso: true,
             dados: movimento
@@ -102,8 +231,8 @@ app.post("/movimentos", exigirToken, async (req, res) => {
     }
 });
 
-// GET /movimentos (Passo 8)
-app.get("/movimentos", async (req, res) => {
+// GET /movimentos
+app.get("/movimentos", exigirSessao("lideranca"), async (req, res) => {
     try {
         const movimentos = await Movimento.find().sort({ criadoEm: -1 });
         res.json(movimentos);
@@ -112,16 +241,36 @@ app.get("/movimentos", async (req, res) => {
     }
 });
 
+// GET /movimentos/nf/:nf  (antes de /movimentos/:id por clareza)
+app.get("/movimentos/nf/:nf", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const viagem = await Movimento.findOne({ nf: req.params.nf });
+
+        if (!viagem) {
+            return res.status(404).json({
+                sucesso: false,
+                erro: "Viagem não encontrada"
+            });
+        }
+
+        res.json(viagem);
+    } catch (erro) {
+        res.status(500).json({ erro: erro.message });
+    }
+});
+
 // GET /movimentos/:id
-app.get("/movimentos/:id", async (req, res) => {
+app.get("/movimentos/:id", exigirSessao("operacao", "lideranca"), async (req, res) => {
     try {
         const movimento = await Movimento.findById(req.params.id);
+
         if (!movimento) {
             return res.status(404).json({
                 sucesso: false,
                 erro: "Viagem não encontrada"
             });
         }
+
         res.json(movimento);
     } catch (erro) {
         res.status(500).json({
@@ -131,8 +280,8 @@ app.get("/movimentos/:id", async (req, res) => {
     }
 });
 
-// PUT /movimentos/:id (Passo 4 + 5)
-app.put("/movimentos/:id", exigirToken, async (req, res) => {
+// PUT /movimentos/:id
+app.put("/movimentos/:id", exigirSessao("operacao", "lideranca"), async (req, res) => {
     try {
         const movimento = await Movimento.findByIdAndUpdate(
             req.params.id,
@@ -162,24 +311,8 @@ app.put("/movimentos/:id", exigirToken, async (req, res) => {
     }
 });
 
-// GET /movimentos/nf/:nf (Passo 9)
-app.get("/movimentos/nf/:nf", async (req, res) => {
-    try {
-        const viagem = await Movimento.findOne({ nf: req.params.nf });
-        if (!viagem) {
-            return res.status(404).json({
-                sucesso: false,
-                erro: "Viagem não encontrada"
-            });
-        }
-        res.json(viagem);
-    } catch (erro) {
-        res.status(500).json({ erro: erro.message });
-    }
-});
-
-// GET /consultas (Passo 6)
-app.get("/consultas", async (req, res) => {
+// GET /consultas
+app.get("/consultas", exigirSessao("lideranca"), async (req, res) => {
     try {
         const filtro = {};
 
@@ -192,7 +325,7 @@ app.get("/consultas", async (req, res) => {
         }
 
         if (req.query.motorista) {
-            const termo = req.query.motorista.replace(/[-\/\^$*+?.()|[\]{}]/g, "\$&");
+            const termo = req.query.motorista.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
             filtro.motorista = new RegExp(termo, "i");
         }
 
@@ -203,8 +336,8 @@ app.get("/consultas", async (req, res) => {
     }
 });
 
-// GET /exportar (Passo 4)
-app.get("/exportar", exigirToken, async (req, res) => {
+// GET /exportar
+app.get("/exportar", exigirSessao("lideranca"), async (req, res) => {
     try {
         const viagens = await Movimento.find().sort({ criadoEm: -1 });
 
@@ -255,6 +388,527 @@ app.get("/exportar", exigirToken, async (req, res) => {
     } catch (erro) {
         res.status(500).json({ erro: erro.message });
     }
+});
+
+// ====================================
+// RESUMO DA HOME
+// ====================================
+app.get("/resumo", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const inicioDoDia = new Date();
+        inicioDoDia.setHours(0, 0, 0, 0);
+
+        const fimDoDia = new Date();
+        fimDoDia.setHours(23, 59, 59, 999);
+
+        const [viagensHoje, viagensAbertas, descargasHoje, descargasAbertas] =
+            await Promise.all([
+                Movimento.countDocuments({
+                    criadoEm: { $gte: inicioDoDia, $lte: fimDoDia }
+                }),
+                Movimento.countDocuments({
+                    criadoEm: { $gte: inicioDoDia, $lte: fimDoDia },
+                    statusEtapa: { $lt: 10 }
+                }),
+                Descarga.countDocuments({
+                    inicio: { $gte: inicioDoDia, $lte: fimDoDia }
+                }),
+                Descarga.countDocuments({
+                    status: "em_andamento"
+                })
+            ]);
+
+        res.json({
+            sucesso: true,
+            atualizadoEm: new Date().toISOString(),
+            viagensHoje: viagensHoje,
+            viagensAbertas: viagensAbertas,
+            descargasHoje: descargasHoje,
+            descargasAbertas: descargasAbertas
+        });
+    } catch (erro) {
+        res.status(500).json({
+            sucesso: false,
+            erro: erro.message
+        });
+    }
+});
+
+// ====================================
+// CADASTROS (operadores e industrias)
+// ====================================
+function registrarCadastros(rota, Modelo, rotulo) {
+
+    // GET /operadores            -> apenas ativos
+    // GET /operadores?todos=1    -> inclui inativos (uso da lideranca)
+    app.get(
+        "/" + rota,
+        exigirSessao("operacao", "lideranca"),
+        async (req, res) => {
+            try {
+                const filtro = {};
+
+                if (req.query.todos !== "1") {
+                    filtro.ativo = true;
+                }
+
+                const lista = await Modelo.find(filtro)
+                    .select("nome matricula turno sigla ativo")
+                    .sort({ nome: 1 });
+
+                res.json(lista);
+            } catch (erro) {
+                res.status(500).json({ erro: erro.message });
+            }
+        }
+    );
+
+    app.post(
+        "/" + rota,
+        exigirSessao("lideranca"),
+        async (req, res) => {
+            try {
+                const nome = String(req.body.nome || "").trim();
+
+                if (!nome) {
+                    return res.status(400).json({
+                        sucesso: false,
+                        erro: `Informe o nome do ${rotulo}`
+                    });
+                }
+
+                const criado = await Modelo.create(req.body);
+
+                res.status(201).json({
+                    sucesso: true,
+                    dados: criado
+                });
+            } catch (erro) {
+                if (erro.code === 11000) {
+                    return res.status(409).json({
+                        sucesso: false,
+                        erro: `Ja existe um ${rotulo} com esse nome`
+                    });
+                }
+
+                res.status(500).json({
+                    sucesso: false,
+                    erro: erro.message
+                });
+            }
+        }
+    );
+
+    app.put(
+        "/" + rota + "/:id",
+        exigirSessao("lideranca"),
+        async (req, res) => {
+            try {
+                const atualizado = await Modelo.findByIdAndUpdate(
+                    req.params.id,
+                    req.body,
+                    {
+                        new: true,
+                        runValidators: true
+                    }
+                );
+
+                if (!atualizado) {
+                    return res.status(404).json({
+                        sucesso: false,
+                        erro: `${rotulo} nao encontrado`
+                    });
+                }
+
+                res.json({
+                    sucesso: true,
+                    dados: atualizado
+                });
+            } catch (erro) {
+                if (erro.code === 11000) {
+                    return res.status(409).json({
+                        sucesso: false,
+                        erro: `Ja existe um ${rotulo} com esse nome`
+                    });
+                }
+
+                res.status(500).json({
+                    sucesso: false,
+                    erro: erro.message
+                });
+            }
+        }
+    );
+}
+
+registrarCadastros("operadores", Operador, "operador");
+registrarCadastros("industrias", Industria, "industria");
+
+// ====================================
+// DESCARGAS DE VEICULOS
+// ====================================
+
+// GET /descargas/export  (antes de /descargas por causa da ordem de rotas)
+app.get("/descargas/export", exigirSessao("lideranca"), async (req, res) => {
+    try {
+        const filtro = montarFiltroDescarga(req.query);
+        const lista = await Descarga.find(filtro).sort({ inicio: -1 });
+
+        const workbook = new ExcelJS.Workbook();
+        const sheet = workbook.addWorksheet("Descargas");
+
+        sheet.columns = [
+            { header: "Operador", key: "operadorNome", width: 25 },
+            { header: "Placa", key: "placa", width: 12 },
+            { header: "Industria", key: "industriaNome", width: 25 },
+            { header: "Inicio", key: "inicio", width: 22 },
+            { header: "Fim", key: "fim", width: 22 },
+            { header: "Duracao (min)", key: "duracaoMin", width: 14 },
+            { header: "Status", key: "status", width: 16 },
+            { header: "Observacao", key: "observacao", width: 40 }
+        ];
+
+        lista.forEach(function (d) {
+            sheet.addRow({
+                operadorNome: d.operadorNome,
+                placa: d.placa,
+                industriaNome: d.industriaNome,
+                inicio: d.inicio ? formatarDataExcel(d.inicio) : "",
+                fim: d.fim ? formatarDataExcel(d.fim) : "",
+                duracaoMin: d.duracaoMin,
+                status: d.status === "finalizado" ? "Finalizado" : "Em andamento",
+                observacao: d.observacao || ""
+            });
+        });
+
+        res.setHeader(
+            "Content-Type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        );
+        res.setHeader(
+            "Content-Disposition",
+            "attachment; filename=descargas.xlsx"
+        );
+
+        await workbook.xlsx.write(res);
+        res.end();
+    } catch (erro) {
+        res.status(500).json({ erro: erro.message });
+    }
+});
+
+// GET /descargas?status=&placa=&industria=&operador=&de=&ate=
+app.get("/descargas", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const filtro = montarFiltroDescarga(req.query);
+        const lista = await Descarga.find(filtro).sort({ inicio: -1 });
+        res.json(lista);
+    } catch (erro) {
+        res.status(500).json({ erro: erro.message });
+    }
+});
+
+// POST /descargas/iniciar
+app.post("/descargas/iniciar", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const placa = normalizarPlaca(req.body.placa);
+
+        if (!placaValida(placa)) {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "Placa invalida. Use o formato ABC1D23 ou ABC1234."
+            });
+        }
+
+        const industriaNome = String(
+            req.body.industriaNome || req.body.industria || ""
+        ).trim();
+
+        if (!industriaNome) {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "Informe a industria."
+            });
+        }
+
+        let operador = null;
+
+        if (req.body.operador) {
+            operador = await Operador.findById(req.body.operador);
+        } else if (req.body.operadorNome) {
+            operador = await Operador.findOne({
+                nomeNormalizado: String(req.body.operadorNome).trim().toUpperCase()
+            });
+        }
+
+        if (!operador) {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "Operador nao encontrado."
+            });
+        }
+
+        if (!operador.ativo) {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "Operador inativo. Procure a lideranca."
+            });
+        }
+
+        // Bloqueio de duplicidade: uma descarga aberta por placa
+        const aberta = await Descarga.findOne({
+            placa: placa,
+            status: "em_andamento"
+        });
+
+        if (aberta) {
+            return res.status(409).json({
+                sucesso: false,
+                erro: "Ja existe uma descarga em andamento para a placa " + placa + ".",
+                dados: aberta
+            });
+        }
+
+        const industria = await Industria.findOne({
+            nomeNormalizado: industriaNome
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/\s+/g, " ")
+                .trim()
+                .toUpperCase()
+        });
+
+        // Horario sempre do servidor, nunca do celular
+        const descarga = await Descarga.create({
+            operador: operador._id,
+            operadorNome: operador.nome,
+            placa: placa,
+            industria: industria ? industria._id : null,
+            industriaNome: industria ? industria.nome : industriaNome,
+            inicio: new Date(),
+            status: "em_andamento"
+        });
+
+        res.status(201).json({
+            sucesso: true,
+            dados: descarga
+        });
+    } catch (erro) {
+        if (erro.code === 11000) {
+            return res.status(409).json({
+                sucesso: false,
+                erro: "Ja existe uma descarga em andamento para essa placa."
+            });
+        }
+
+        res.status(500).json({
+            sucesso: false,
+            erro: erro.message
+        });
+    }
+});
+
+// PATCH /descargas/:id/finalizar
+app.patch("/descargas/:id/finalizar", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const descarga = await Descarga.findById(req.params.id);
+
+        if (!descarga) {
+            return res.status(404).json({
+                sucesso: false,
+                erro: "Descarga nao encontrada."
+            });
+        }
+
+        if (descarga.status === "finalizado") {
+            return res.status(409).json({
+                sucesso: false,
+                erro: "Essa descarga ja foi finalizada.",
+                dados: descarga
+            });
+        }
+
+        const fim = new Date();
+
+        descarga.fim = fim;
+        descarga.duracaoMin = Math.max(
+            0,
+            Math.round((fim.getTime() - new Date(descarga.inicio).getTime()) / 60000)
+        );
+        descarga.status = "finalizado";
+
+        if (req.body.observacao !== undefined) {
+            descarga.observacao = req.body.observacao;
+        }
+
+        if (req.body.foto !== undefined) {
+            descarga.foto = req.body.foto;
+        }
+
+        await descarga.save();
+
+        res.json({
+            sucesso: true,
+            dados: descarga
+        });
+    } catch (erro) {
+        res.status(500).json({
+            sucesso: false,
+            erro: erro.message
+        });
+    }
+});
+
+// ====================================
+// HELPERS
+// ====================================
+function formatarDataExcel(data) {
+    const d = new Date(data);
+
+    return d.toLocaleString("pt-BR", {
+        timeZone: "America/Sao_Paulo"
+    });
+}
+
+function montarFiltroDescarga(query) {
+    const filtro = {};
+
+    if (query.status) {
+        filtro.status = query.status;
+    }
+
+    if (query.placa) {
+        filtro.placa = normalizarPlaca(query.placa);
+    }
+
+    if (query.industria) {
+        const termo = String(query.industria).replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
+        filtro.industriaNome = new RegExp(termo, "i");
+    }
+
+    if (query.operador) {
+        const termo = String(query.operador).replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
+        filtro.operadorNome = new RegExp(termo, "i");
+    }
+
+    if (query.de || query.ate) {
+        filtro.inicio = {};
+
+        if (query.de) {
+            const de = new Date(query.de);
+            de.setHours(0, 0, 0, 0);
+            filtro.inicio.$gte = de;
+        }
+
+        if (query.ate) {
+            const ate = new Date(query.ate);
+            ate.setHours(23, 59, 59, 999);
+            filtro.inicio.$lte = ate;
+        }
+    }
+
+    return filtro;
+}
+
+// ====================================
+// LOGIN
+// ====================================
+const tentativas = new Map();
+const MAX_TENTATIVAS = 8;
+const JANELA_MS = 15 * 60 * 1000;
+
+function estaBloqueado(chave) {
+    const registro = tentativas.get(chave);
+
+    if (!registro) return false;
+
+    if (Date.now() - registro.desde > JANELA_MS) {
+        tentativas.delete(chave);
+        return false;
+    }
+
+    return registro.total >= MAX_TENTATIVAS;
+}
+
+function registrarFalha(chave) {
+    const registro = tentativas.get(chave);
+
+    if (!registro || Date.now() - registro.desde > JANELA_MS) {
+        tentativas.set(chave, { total: 1, desde: Date.now() });
+        return;
+    }
+
+    registro.total++;
+}
+
+app.post("/login", function (req, res) {
+    const chave = req.ip || "sem-ip";
+
+    if (estaBloqueado(chave)) {
+        return res.status(429).json({
+            sucesso: false,
+            erro: "Muitas tentativas. Aguarde 15 minutos."
+        });
+    }
+
+    const nivel = req.body && req.body.nivel;
+    const senha = req.body && req.body.senha;
+
+    if (nivel !== "operacao" && nivel !== "lideranca") {
+        return res.status(400).json({
+            sucesso: false,
+            erro: "Nivel invalido."
+        });
+    }
+
+    const esperada = nivel === "lideranca"
+        ? process.env.SENHA_LIDERANCA
+        : process.env.SENHA_OPERACAO;
+
+    if (!esperada) {
+        return res.status(500).json({
+            sucesso: false,
+            erro: "Senha nao configurada no servidor."
+        });
+    }
+
+    if (!senha || !iguaisSeguro(senha, esperada)) {
+        registrarFalha(chave);
+
+        return res.status(401).json({
+            sucesso: false,
+            erro: "Senha incorreta."
+        });
+    }
+
+    tentativas.delete(chave);
+
+    const seguro = req.secure || req.headers["x-forwarded-proto"] === "https";
+
+    res.cookie("sessao", criarSessao(nivel), {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: seguro,
+        path: "/",
+        maxAge: SESSAO_HORAS * 3600 * 1000
+    });
+
+    res.json({ sucesso: true, nivel: nivel });
+});
+
+app.post("/logout", function (req, res) {
+    res.clearCookie("sessao", { path: "/" });
+    res.json({ sucesso: true });
+});
+
+app.get("/sessao", function (req, res) {
+    const sessao = lerSessao(lerCookies(req).sessao);
+
+    if (!sessao) {
+        return res.status(401).json({ sucesso: false, erro: "Sem sessao." });
+    }
+
+    res.json({ sucesso: true, nivel: sessao.nivel });
 });
 
 app.listen(process.env.PORT, "0.0.0.0", () => {

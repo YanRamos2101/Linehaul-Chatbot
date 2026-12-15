@@ -1,0 +1,33 @@
+{
+    "operadores": [
+        {
+            "nome": "João Fabio",
+            "matricula": "402274",
+            "turno": "A"
+        },
+        {
+            "nome": "Gabriel Abilio",
+            "matricula": "403842",
+            "turno": "B"
+        },
+        {
+            "nome": "Bruno Gonçalves",
+            "matricula": "206841",
+            "turno": "B"
+        }
+    ],
+    "industrias": [
+        {
+            "nome": "Nova Rio",
+            "sigla": "NR"
+        },
+        {
+            "nome": "Piraí",
+            "sigla": "PR"
+        },
+        {
+            "nome": "Macacu",
+            "sigla": "Mac"
+        }
+    ]
+}
