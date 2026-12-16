@@ -13,5 +13,8 @@
     "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "mongoose": "^9.9.1"
+  },
+  "overrides": {
+    "unzipper": "^0.12.5"
   }
 }
