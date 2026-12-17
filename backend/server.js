@@ -8,12 +8,16 @@ const mongoose = require("mongoose");
 const cors = require("cors");
 const crypto = require("crypto");
 const ExcelJS = require("exceljs");
-
 const Movimento = require("./models/movimento");
 const Operador = require("./models/operador");
 const Industria = require("./models/industria");
 const Descarga = require("./models/descarga");
 const { normalizarPlaca, placaValida } = require("./models/descarga");
+const Produto = require("./models/produto");
+const Ajudante = require("./models/ajudante");
+const RepackCaixa = require("./models/repackCaixa");
+const RepackDespejo = require("./models/repackDespejo");
+const { lerItens } = require("./leitorPlanilha");
 
 const app = express();
 
@@ -935,6 +939,367 @@ function montarFiltroDescarga(query) {
 
     return filtro;
 }
+
+// ====================================
+// REPACK — BASES IMPORTÁVEIS E REGISTROS
+// ====================================
+
+const ROTULOS_CODIGO = [
+    "codigo", "cod", "sku", "code",
+    "codigo do produto", "codigo produto"
+];
+
+const ROTULOS_NOME = [
+    "nome", "produto", "descricao",
+    "nome do produto", "descricao do produto", "descricao produto",
+    "ajudante", "nome do ajudante"
+];
+
+async function importarBase(req, res, Modelo, rotulo) {
+    let leitura;
+
+    try {
+        leitura = await lerItens(req.body.arquivo, req.body.nomeArquivo);
+    } catch (erro) {
+        return res.status(400).json({
+            sucesso: false,
+            erro: "Não foi possível ler o arquivo: " + erro.message
+        });
+    }
+
+    if (!leitura.itens.length) {
+        return res.status(400).json({
+            sucesso: false,
+            erro: "Nenhum item válido encontrado. A base atual não foi alterada."
+        });
+    }
+
+    if (leitura.itens.length > 20000) {
+        return res.status(400).json({
+            sucesso: false,
+            erro: "Arquivo com mais de 20.000 linhas. Divida em partes."
+        });
+    }
+
+    try {
+        const agora = new Date();
+
+        const operacoes = leitura.itens.map(function (item) {
+            return {
+                updateOne: {
+                    filter: { codigo: item.codigo },
+                    update: {
+                        $set: {
+                            nome: item.nome,
+                            importadoEm: agora
+                        }
+                    },
+                    upsert: true
+                }
+            };
+        });
+
+        const resultado = await Modelo.bulkWrite(operacoes, { ordered: false });
+
+        console.log(
+            "📥 Importação de " + rotulo + " por " + req.sessao.nivel +
+            ": " + leitura.itens.length + " itens, " +
+            (resultado.upsertedCount || 0) + " novos, " +
+            (resultado.modifiedCount || 0) + " atualizados"
+        );
+
+        res.json({
+            sucesso: true,
+            linhasLidas: leitura.linhasLidas,
+            delimitador: leitura.delimitador,
+            recebidos: leitura.itens.length,
+            novos: resultado.upsertedCount || 0,
+            atualizados: resultado.modifiedCount || 0,
+            totalNaBase: await Modelo.countDocuments()
+        });
+    } catch (erro) {
+        console.error("❌ Erro ao importar " + rotulo, erro);
+
+        res.status(500).json({
+            sucesso: false,
+            erro: "Falha ao gravar a base: " + erro.message
+        });
+    }
+}
+
+// ====================================
+// PRODUTOS
+// ====================================
+app.get("/produtos", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const filtro = {};
+
+        if (req.query.busca) {
+            const termo = String(req.query.busca)
+                .replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
+
+            filtro.$or = [
+                { nome: new RegExp(termo, "i") },
+                { codigo: new RegExp(termo, "i") }
+            ];
+        }
+
+        const lista = await Produto
+            .find(filtro)
+            .select("codigo nome")
+            .sort({ nome: 1 });
+
+        res.json(lista);
+    } catch (erro) {
+        res.status(500).json({ erro: erro.message });
+    }
+});
+
+app.post("/produtos/importar", exigirSessao("lideranca"), function (req, res) {
+    importarBase(req, res, Produto, "produtos");
+});
+
+// ====================================
+// AJUDANTES
+// ====================================
+app.get("/ajudantes", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const filtro = {};
+
+        if (req.query.busca) {
+            const termo = String(req.query.busca)
+                .replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
+
+            filtro.$or = [
+                { nome: new RegExp(termo, "i") },
+                { codigo: new RegExp(termo, "i") }
+            ];
+        }
+
+        const lista = await Ajudante
+            .find(filtro)
+            .select("codigo nome")
+            .sort({ nome: 1 });
+
+        res.json(lista);
+    } catch (erro) {
+        res.status(500).json({ erro: erro.message });
+    }
+});
+
+app.post("/ajudantes/importar", exigirSessao("lideranca"), function (req, res) {
+    importarBase(req, res, Ajudante, "ajudantes");
+});
+
+// ====================================
+// REPACK — REGISTROS
+// ====================================
+function intervaloBRT(de, ate) {
+    const intervalo = {};
+
+    if (de) {
+        const inicio = inicioDoDiaBRT(de);
+
+        if (inicio && !isNaN(new Date(inicio).getTime())) {
+            intervalo.$gte = inicio;
+        }
+    }
+
+    if (ate) {
+        const fim = inicioDoDiaBRT(ate);
+
+        if (fim && !isNaN(new Date(fim).getTime())) {
+            intervalo.$lte = new Date(new Date(fim).getTime() + 86400000 - 1);
+        }
+    }
+
+    return Object.keys(intervalo).length ? intervalo : null;
+}
+
+function escaparRegex(texto) {
+    return String(texto).replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
+}
+
+app.post("/repack/caixas", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const corpo = req.body || {};
+
+        const ajudante = String(corpo.ajudante || "").trim();
+        const produto = String(corpo.produto || "").trim();
+        const codigo = String(corpo.codigo || "").trim();
+        const turno = String(corpo.turno || "").trim().toUpperCase();
+        const quantidade = Number(corpo.quantidade);
+
+        const data = corpo.data ? inicioDoDiaBRT(corpo.data) : null;
+
+        if (!data || isNaN(new Date(data).getTime())) {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "Informe a data do repack."
+            });
+        }
+
+        if (!ajudante) {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "Informe o ajudante."
+            });
+        }
+
+        if (turno !== "A" && turno !== "B") {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "Turno inválido. Use A ou B."
+            });
+        }
+
+        if (!produto) {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "Informe o produto."
+            });
+        }
+
+        if (!isFinite(quantidade) || quantidade <= 0) {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "A quantidade de caixas precisa ser maior que zero."
+            });
+        }
+
+        const criado = await RepackCaixa.create({
+            data: data,
+            codigo: codigo,
+            produto: produto,
+            ajudante: ajudante,
+            turno: turno,
+            quantidade: quantidade,
+            registradoPor: req.sessao.nivel
+        });
+
+        res.status(201).json({
+            sucesso: true,
+            dados: criado
+        });
+    } catch (erro) {
+        res.status(500).json({
+            sucesso: false,
+            erro: erro.message
+        });
+    }
+});
+
+app.get("/repack/caixas", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const filtro = {};
+
+        const periodo = intervaloBRT(req.query.de, req.query.ate);
+
+        if (periodo) filtro.data = periodo;
+        if (req.query.turno) filtro.turno = String(req.query.turno).toUpperCase();
+
+        if (req.query.ajudante) {
+            filtro.ajudante = new RegExp(escaparRegex(req.query.ajudante), "i");
+        }
+
+        if (req.query.produto) {
+            filtro.produto = new RegExp(escaparRegex(req.query.produto), "i");
+        }
+
+        const lista = await RepackCaixa
+            .find(filtro)
+            .sort({ data: -1, criadoEm: -1 })
+            .limit(500);
+
+        res.json(lista);
+    } catch (erro) {
+        res.status(500).json({ erro: erro.message });
+    }
+});
+
+app.post("/repack/despejos", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const corpo = req.body || {};
+
+        const produto = String(corpo.produto || "").trim();
+        const codigo = String(corpo.codigo || "").trim();
+        const unidade = String(corpo.unidade || "").trim().toLowerCase();
+        const quantidade = Number(corpo.quantidade);
+
+        const data = corpo.data ? inicioDoDiaBRT(corpo.data) : null;
+
+        if (!data || isNaN(new Date(data).getTime())) {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "Informe a data do despejo."
+            });
+        }
+
+        if (!produto) {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "Informe o produto."
+            });
+        }
+
+        if (unidade !== "caixa" && unidade !== "unidade") {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "Unidade inválida. Use caixa ou unidade."
+            });
+        }
+
+        if (!isFinite(quantidade) || quantidade <= 0) {
+            return res.status(400).json({
+                sucesso: false,
+                erro: "A quantidade precisa ser maior que zero."
+            });
+        }
+
+        const criado = await RepackDespejo.create({
+            data: data,
+            codigo: codigo,
+            produto: produto,
+            quantidade: quantidade,
+            unidade: unidade,
+            registradoPor: req.sessao.nivel
+        });
+
+        res.status(201).json({
+            sucesso: true,
+            dados: criado
+        });
+    } catch (erro) {
+        res.status(500).json({
+            sucesso: false,
+            erro: erro.message
+        });
+    }
+});
+
+app.get("/repack/despejos", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const filtro = {};
+
+        const periodo = intervaloBRT(req.query.de, req.query.ate);
+
+        if (periodo) filtro.data = periodo;
+        if (req.query.unidade) filtro.unidade = String(req.query.unidade).toLowerCase();
+
+        if (req.query.produto) {
+            filtro.produto = new RegExp(escaparRegex(req.query.produto), "i");
+        }
+
+        const lista = await RepackDespejo
+            .find(filtro)
+            .sort({ data: -1, criadoEm: -1 })
+            .limit(500);
+
+        res.json(lista);
+    } catch (erro) {
+        res.status(500).json({ erro: erro.message });
+    }
+});
 
 // ====================================
 // LOGIN
