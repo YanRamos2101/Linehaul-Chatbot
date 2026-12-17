@@ -40,22 +40,40 @@
 
         <div id="abaViagens" class="painel-aba">
 
-            <div class="barra-pesquisa">
+            <div class="filtros-viagem">
 
                 <input
                     type="text"
-                    id="filtro"
-                    placeholder="NF, Placa ou Motorista">
+                    id="vBusca"
+                    class="campo-largo"
+                    placeholder="NF, Placa ou Motorista"
+                    autocomplete="off">
 
-                <button onclick="consultar()">
+                <label class="rotulo-data" for="vDe">De</label>
+                <label class="rotulo-data" for="vAte">Até</label>
+
+                <input type="date" id="vDe">
+                <input type="date" id="vAte">
+
+            </div>
+
+            <div class="barra-pesquisa">
+
+                <button id="btnBuscarViagens" type="button">
                     Buscar
                 </button>
 
-                <button onclick="exportarExcel()">
+                <button id="btnExportarViagens" type="button">
                     Exportar Excel
                 </button>
 
+                <button id="btnLimparViagens" type="button" class="btn-limpar">
+                    Limpar
+                </button>
+
             </div>
+
+            <p id="resumoViagens" class="resumo-viagens"></p>
 
             <div id="resultado"></div>
 

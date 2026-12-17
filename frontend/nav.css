@@ -98,3 +98,32 @@
     top: 0;
     z-index: 100;
 }
+
+.nav-hub-sair {
+    margin-left: auto;
+    background: transparent;
+    color: #ff6b6b;
+    border: 1px solid #ff6b6b;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 10px 15px;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.nav-hub-sair:hover {
+    background: #2a1a1a;
+    color: #ff6b6b;
+}
+
+.nav-hub-sair.confirmando {
+    background: #c62828;
+    color: #ffffff;
+    border-color: #c62828;
+}
+
+.nav-hub-sair.confirmando:hover {
+    background: #c62828;
+    color: #ffffff;
+}

@@ -1,23 +1,174 @@
-const API_URL = "https://linehaul-chatbot.onrender.com";
+// ====================================
+// CONSULTA DE VIAGENS
+// ====================================
+
+const API_URL = location.protocol === "file:"
+    ? "http://127.0.0.1:3000"
+    : "";
+
+let detalheAberto = null;
+
+// Guarda a ultima query usada na listagem,
+// para o Exportar Excel respeitar o mesmo filtro
+let ultimaQueryViagens = "";
 
 // ====================================
-// EXPORTAÇÃO EXCEL (a rota /exportar exige token)
+// FILTROS
 // ====================================
-async function exportarExcel() {
+function montarPeriodoViagens() {
+    const partes = [];
+
+    const de = document.getElementById("vDe").value;
+    const ate = document.getElementById("vAte").value;
+
+    if (de) partes.push("de=" + encodeURIComponent(de));
+    if (ate) partes.push("ate=" + encodeURIComponent(ate));
+
+    return partes;
+}
+
+function periodoValido() {
+    const de = document.getElementById("vDe").value;
+    const ate = document.getElementById("vAte").value;
+
+    if (de && ate && de > ate) {
+        alert("A data inicial não pode ser maior que a data final.");
+        return false;
+    }
+
+    return true;
+}
+
+// ====================================
+// CONSULTA
+// ====================================
+async function pedirViagens(campo, valor, periodo) {
+    const partes = periodo.slice();
+
+    if (campo) {
+        partes.push(campo + "=" + encodeURIComponent(valor));
+    }
+
+    const query = partes.length ? "?" + partes.join("&") : "";
+
     try {
-        const resposta = await fetch(`${API_URL}/exportar`, {
-        });
+        const resposta = await fetch(`${API_URL}/consultas` + query);
+
+        if (resposta.status === 401) {
+            return { ok: false, erro: "Sessão expirada. Faça login novamente." };
+        }
+
+        if (resposta.status === 403) {
+            return { ok: false, erro: "Sua sessão não tem permissão para consultar viagens." };
+        }
 
         if (!resposta.ok) {
-            alert("Erro ao exportar. Verifique o token e tente novamente.");
+            return { ok: false, erro: "Não foi possível consultar as viagens." };
+        }
+
+        const dados = await resposta.json();
+
+        if (!Array.isArray(dados)) {
+            return { ok: false, erro: "Resposta inesperada do servidor." };
+        }
+
+        return { ok: true, lista: dados, query: query.replace(/^\?/, "") };
+    } catch (erro) {
+        console.error(erro);
+        return { ok: false, erro: "Falha de conexão ao consultar viagens." };
+    }
+}
+
+async function consultar() {
+    if (!periodoValido()) return;
+
+    const busca = document.getElementById("vBusca").value.trim();
+    const periodo = montarPeriodoViagens();
+
+    if (!busca && !periodo.length) {
+        alert("Informe um valor de busca ou um período.");
+        return;
+    }
+
+    let resultado;
+
+    if (!busca) {
+        // Só período
+        resultado = await pedirViagens(null, null, periodo);
+    } else {
+        // Mesmo comportamento de antes: NF, depois placa, depois motorista
+        resultado = await pedirViagens("nf", busca, periodo);
+
+        if (resultado.ok && !resultado.lista.length) {
+            resultado = await pedirViagens("placa", busca, periodo);
+        }
+
+        if (resultado.ok && !resultado.lista.length) {
+            resultado = await pedirViagens("motorista", busca, periodo);
+        }
+    }
+
+    if (!resultado.ok) {
+        mostrarErro(resultado.erro);
+        return;
+    }
+
+    ultimaQueryViagens = resultado.query;
+
+    mostrarResultados(resultado.lista);
+}
+
+async function carregarViagens() {
+    const resultado = await pedirViagens(null, null, []);
+
+    if (!resultado.ok) {
+        mostrarErro(resultado.erro);
+        return;
+    }
+
+    ultimaQueryViagens = "";
+
+    mostrarResultados(resultado.lista);
+}
+
+function limparFiltrosViagens() {
+    document.getElementById("vBusca").value = "";
+    document.getElementById("vDe").value = "";
+    document.getElementById("vAte").value = "";
+
+    carregarViagens();
+}
+
+// ====================================
+// EXPORTAÇÃO
+// ====================================
+async function exportarExcel() {
+    if (!periodoValido()) return;
+
+    const botao = document.getElementById("btnExportarViagens");
+    const textoOriginal = botao.textContent;
+
+    botao.disabled = true;
+    botao.textContent = "Gerando...";
+
+    try {
+        const sufixo = ultimaQueryViagens ? "?" + ultimaQueryViagens : "";
+
+        const resposta = await fetch(`${API_URL}/exportar` + sufixo);
+
+        if (!resposta.ok) {
+            alert("Erro ao exportar. Verifique se sua sessão permite exportação.");
             return;
         }
 
         const blob = await resposta.blob();
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
+
+        const hoje = new Date().toISOString().slice(0, 10);
+
         link.href = url;
-        link.download = "viagens.xlsx";
+        link.download = "viagens-" + hoje + ".xlsx";
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -25,42 +176,15 @@ async function exportarExcel() {
     } catch (erro) {
         console.error("Erro ao exportar:", erro);
         alert("Falha de conexão ao exportar.");
+    } finally {
+        botao.disabled = false;
+        botao.textContent = textoOriginal;
     }
 }
 
-async function carregarViagens() {
-    const resposta = await fetch(`${API_URL}/consultas`);
-    const viagens = await resposta.json();
-    mostrarResultados(viagens);
-}
-
-async function consultar() {
-    const filtro = document.getElementById("filtro").value.trim();
-
-    if (!filtro) {
-        alert("Informe um valor para pesquisa.");
-        return;
-    }
-
-    let url = `${API_URL}/consultas?nf=${filtro}`;
-    let resposta = await fetch(url);
-    let viagens = await resposta.json();
-
-    if (viagens.length === 0) {
-        url = `${API_URL}/consultas?placa=${filtro}`;
-        resposta = await fetch(url);
-        viagens = await resposta.json();
-    }
-
-    if (viagens.length === 0) {
-        url = `${API_URL}/consultas?motorista=${filtro}`;
-        resposta = await fetch(url);
-        viagens = await resposta.json();
-    }
-
-    mostrarResultados(viagens);
-}
-
+// ====================================
+// LISTAGEM
+// ====================================
 function obterStatusTexto(status) {
     const statusMap = {
         1: "Início Carregamento",
@@ -72,21 +196,47 @@ function obterStatusTexto(status) {
         7: "Fim Descarga",
         8: "Fim Conferência",
         9: "Retornando",
-        10: "Finalizada",
+        10: "Finalizada"
     };
+
     return statusMap[status] || "Desconhecido";
+}
+
+function mostrarErro(mensagem) {
+    const resultado = document.getElementById("resultado");
+    const resumo = document.getElementById("resumoViagens");
+
+    resultado.innerHTML = "<p class='vazio'>" + escaparHTML(mensagem) + "</p>";
+    resumo.textContent = "";
 }
 
 function mostrarResultados(viagens) {
     const resultado = document.getElementById("resultado");
+    const resumo = document.getElementById("resumoViagens");
+
     resultado.innerHTML = "";
+    resumo.textContent = "";
+    detalheAberto = null;
 
     if (!viagens.length) {
-        resultado.innerHTML = "<p>Nenhuma viagem encontrada.</p>";
+        resultado.innerHTML = "<p class='vazio'>Nenhuma viagem encontrada.</p>";
         return;
     }
 
-    viagens.forEach(viagem => {
+    let texto = viagens.length + " viagem(ns) encontrada(s)";
+
+    const de = document.getElementById("vDe").value;
+    const ate = document.getElementById("vAte").value;
+
+    if (de || ate) {
+        texto += " · período: " + (de || "início") + " a " + (ate || "hoje");
+    }
+
+    resumo.textContent = texto;
+
+    viagens.forEach(function (viagem) {
+        const id = escaparHTML(viagem._id);
+
         resultado.innerHTML += `
             <div class="resultado-card">
                 <p><b>Motorista:</b> ${escaparHTML(viagem.motorista || "-")}</p>
@@ -96,79 +246,120 @@ function mostrarResultados(viagens) {
                 <p><b>Status:</b> ${obterStatusTexto(viagem.statusEtapa)}</p>
                 ${viagem.ehRecarga ? '<p class="recarga-badge">🔁 Recarga</p>' : ''}
 
-                <button onclick="verDetalhes('${escaparHTML(viagem._id)}')">
+                <button onclick="verDetalhes('${id}')">
                     Ver Detalhes
                 </button>
 
-                <div id="detalhes-${escaparHTML(viagem._id)}" class="detalhes-card"></div>
+                <div id="detalhes-${id}" class="detalhes-card"></div>
             </div>
         `;
     });
 }
 
-let detalheAberto = null;
-
 async function verDetalhes(id) {
     const container = document.getElementById(`detalhes-${id}`);
 
+    if (!container) return;
+
     if (detalheAberto && detalheAberto !== container) {
         detalheAberto.classList.remove("aberto");
-        setTimeout(() => {
-            detalheAberto.innerHTML = "";
+
+        const anterior = detalheAberto;
+
+        setTimeout(function () {
+            anterior.innerHTML = "";
         }, 400);
     }
 
     if (container === detalheAberto) {
         container.classList.remove("aberto");
-        setTimeout(() => {
+
+        setTimeout(function () {
             container.innerHTML = "";
         }, 400);
+
         detalheAberto = null;
         return;
     }
 
-    const resposta = await fetch(`${API_URL}/movimentos/${id}`);
-    const viagem = await resposta.json();
+    try {
+        const resposta = await fetch(`${API_URL}/movimentos/${id}`);
 
-    container.innerHTML = `
-        <p>✅ Início Carregamento:
-        ${escaparHTML(viagem.InicioCarregamento?.dataHora || "-")}</p>
+        if (!resposta.ok) {
+            container.innerHTML = "<p class='vazio'>Não foi possível carregar os detalhes.</p>";
+            container.classList.add("aberto");
+            detalheAberto = container;
+            return;
+        }
 
-        <p>✅ Fim Carregamento:
-        ${escaparHTML(viagem.FimCarregamento?.dataHora || "-")}</p>
+        const viagem = await resposta.json();
 
-        <p>✅ Saída:
-        ${escaparHTML(viagem.Saida?.dataHora || "-")}</p>
+        container.innerHTML = `
+            <p>✅ Início Carregamento:
+            ${escaparHTML(viagem.InicioCarregamento?.dataHora || "-")}</p>
 
-        <p>✅ Chegada:
-        ${escaparHTML(viagem.Chegada?.dataHora || "-")}</p>
+            <p>✅ Fim Carregamento:
+            ${escaparHTML(viagem.FimCarregamento?.dataHora || "-")}</p>
 
-        <p>✅ Início Descarga:
-        ${escaparHTML(viagem.InicioDescarga?.dataHora || "-")}</p>
+            <p>✅ Saída:
+            ${escaparHTML(viagem.Saida?.dataHora || "-")}</p>
 
-        <p>✅ Fim Descarga:
-        ${escaparHTML(viagem.FimDescarga?.dataHora || "-")}</p>
+            <p>✅ Chegada:
+            ${escaparHTML(viagem.Chegada?.dataHora || "-")}</p>
 
-        <p>✅ Fim Conferência:
-        ${escaparHTML(viagem.FimConferencia?.dataHora || "-")}</p>
+            <p>✅ Início Descarga:
+            ${escaparHTML(viagem.InicioDescarga?.dataHora || "-")}</p>
 
-        <p>✅ Retorno:
-        ${escaparHTML(viagem.Retorno?.dataHora || "-")}</p>
+            <p>✅ Fim Descarga:
+            ${escaparHTML(viagem.FimDescarga?.dataHora || "-")}</p>
 
-        <p>
-        <b>Observação:</b>
-        ${escaparHTML(viagem.observacao || "Sem observações")}
-        </p>
+            <p>✅ Fim Conferência:
+            ${escaparHTML(viagem.FimConferencia?.dataHora || "-")}</p>
 
-        ${viagem.foto
-            ? `<p><b>📷 Foto do produto:</b></p>
-               <img src="${viagem.foto}" style="max-width:200px; border-radius:8px" alt="Foto do produto">`
-            : ""}
-    `;
+            <p>✅ Retorno:
+            ${escaparHTML(viagem.Retorno?.dataHora || "-")}</p>
 
-    container.classList.add("aberto");
-    detalheAberto = container;
+            <p>
+            <b>Observação:</b>
+            ${escaparHTML(viagem.observacao || "Sem observações")}
+            </p>
+
+            ${viagem.foto
+                ? `<p><b>📷 Foto do produto:</b></p>
+                   <img src="${viagem.foto}" style="max-width:200px; border-radius:8px" alt="Foto do produto">`
+                : ""}
+        `;
+
+        container.classList.add("aberto");
+        detalheAberto = container;
+    } catch (erro) {
+        console.error(erro);
+        container.innerHTML = "<p class='vazio'>Falha de conexão ao carregar detalhes.</p>";
+        container.classList.add("aberto");
+        detalheAberto = container;
+    }
 }
 
-// Carrega TODAS as viagens ao abrir a página
-carregarViagens();
+// ====================================
+// INICIALIZAÇÃO
+// ====================================
+function iniciarConsultaViagens() {
+    document.getElementById("btnBuscarViagens")
+        .addEventListener("click", consultar);
+
+    document.getElementById("btnExportarViagens")
+        .addEventListener("click", exportarExcel);
+
+    document.getElementById("btnLimparViagens")
+        .addEventListener("click", limparFiltrosViagens);
+
+    ["vBusca", "vDe", "vAte"].forEach(function (id) {
+        document.getElementById(id).addEventListener("keydown", function (evento) {
+            if (evento.key === "Enter") consultar();
+        });
+    });
+
+    carregarViagens();
+}
+
+document.addEventListener("DOMContentLoaded", iniciarConsultaViagens);

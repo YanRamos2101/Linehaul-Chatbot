@@ -172,3 +172,54 @@ button:hover {
     }
 
 }
+.filtros-viagem {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.filtros-viagem input {
+    width: 100%;
+    padding: 13px;
+    background: #151515;
+    border: 2px solid #333;
+    border-radius: 10px;
+    color: white;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 14px;
+}
+
+.filtros-viagem input:focus {
+    outline: none;
+    border-color: #FFE600;
+}
+
+.filtros-viagem input[type="date"] {
+    color-scheme: dark;
+}
+
+.filtros-viagem .campo-largo {
+    grid-column: 1 / -1;
+}
+
+#btnLimparViagens {
+    background: #333333;
+    color: white;
+}
+
+#btnLimparViagens:hover {
+    background: #444444;
+}
+
+.resumo-viagens {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: #9a9a9a;
+}
+
+@media (max-width: 600px) {
+    .filtros-viagem {
+        grid-template-columns: 1fr;
+    }
+}
