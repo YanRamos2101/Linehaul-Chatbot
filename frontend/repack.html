@@ -39,6 +39,10 @@
                 Consulta
             </button>
 
+                        <button class="aba" type="button" data-aba="bases" role="tab" id="abaBasesBtn" hidden>
+                Bases
+            </button>
+
         </div>
 
         <div id="aviso" class="aviso"></div>
@@ -196,6 +200,56 @@
             <p id="resumoRepack" class="resumo-repack"></p>
 
             <div id="listaRepack"></div>
+
+        </div>
+                <!-- ============ BASES (somente liderança) ============ -->
+
+        <div id="abaBases" class="painel-aba" hidden>
+
+            <div class="card">
+
+                <h2 class="titulo-base">Produtos</h2>
+                <p class="base-status" id="statusBaseProdutos">-</p>
+
+                <label class="rotulo" for="arquivoProdutos">Planilha de produtos</label>
+                <input
+                    type="file"
+                    id="arquivoProdutos"
+                    class="arquivo"
+                    accept=".csv,.xlsx,.xlsm">
+
+                <button type="button" id="btnImportarProdutos" class="btn-principal">
+                    IMPORTAR PRODUTOS
+                </button>
+
+                <div id="resultadoProdutos" class="resultado-importacao" hidden></div>
+
+            </div>
+
+            <div class="card">
+
+                <h2 class="titulo-base">Ajudantes</h2>
+                <p class="base-status" id="statusBaseAjudantes">-</p>
+
+                <label class="rotulo" for="arquivoAjudantes">Planilha de ajudantes</label>
+                <input
+                    type="file"
+                    id="arquivoAjudantes"
+                    class="arquivo"
+                    accept=".csv,.xlsx,.xlsm">
+
+                <button type="button" id="btnImportarAjudantes" class="btn-principal">
+                    IMPORTAR AJUDANTES
+                </button>
+
+                <div id="resultadoAjudantes" class="resultado-importacao" hidden></div>
+
+            </div>
+
+            <p class="base-nota">
+                A importação é aditiva: itens novos entram, itens já existentes
+                são atualizados pelo código. Nada é apagado.
+            </p>
 
         </div>
 

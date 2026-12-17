@@ -514,9 +514,14 @@ function configurarAbas() {
             document.getElementById("abaCaixas").hidden = alvo !== "caixas";
             document.getElementById("abaDespejo").hidden = alvo !== "despejo";
             document.getElementById("abaConsulta").hidden = alvo !== "consulta";
+            document.getElementById("abaBases").hidden = alvo !== "bases";
 
             if (alvo === "consulta" && !consultaRepack.carregada) {
                 buscarRepack();
+            }
+
+            if (alvo === "bases") {
+                atualizarStatusBases();
             }
         });
     });
@@ -540,6 +545,8 @@ function iniciarRepack() {
     configurarToggle("toggleFiltroTurno", "filtroTurno", "turno");
     configurarToggle("toggleFiltroUnidade", "filtroUnidade", "unidade");
 
+    configurarImportacao();
+
     document.getElementById("formCaixa").addEventListener("submit", registrarCaixa);
     document.getElementById("formDespejo").addEventListener("submit", registrarDespejo);
 
@@ -554,6 +561,7 @@ function iniciarRepack() {
     });
 
     ajustarExportacaoPorNivel();
+    ajustarBasesPorNivel();
     carregarBases();
 }
 
@@ -822,6 +830,183 @@ async function ajustarExportacaoPorNivel() {
     if (nivel !== "lideranca") {
         botao.hidden = true;
     }
+}
+
+// ====================================
+// BASES — IMPORTAÇÃO DE PLANILHA
+// Só liderança vê esta aba e só liderança importa.
+// ====================================
+const LIMITE_ARQUIVO_MB = 8;
+
+function escolherElemento(sufixo, tipo) {
+    return document.getElementById(sufixo + tipo);
+}
+
+function arquivoParaBase64(arquivo) {
+    return new Promise(function (resolve, reject) {
+        const leitor = new FileReader();
+
+        leitor.onload = function () {
+            const resultado = String(leitor.result || "");
+            const virgula = resultado.indexOf(",");
+
+            resolve({
+                base64: virgula === -1 ? resultado : resultado.slice(virgula + 1),
+                nome: arquivo.name
+            });
+        };
+
+        leitor.onerror = function () {
+            reject(new Error("Não foi possível ler o arquivo."));
+        };
+
+        leitor.readAsDataURL(arquivo);
+    });
+}
+
+function mostrarResultadoImportacao(tipo, dados, erro) {
+    const bloco = document.getElementById("resultado" + tipo);
+
+    bloco.hidden = false;
+
+    if (erro) {
+        bloco.className = "resultado-importacao erro";
+        bloco.innerHTML = "<p><b>Importação não realizada</b></p><p>" +
+            escaparHTML(erro) + "</p>";
+        return;
+    }
+
+    bloco.className = "resultado-importacao";
+    bloco.innerHTML = `
+        <p><b>Importação concluída</b></p>
+        <p>Linhas lidas: ${escaparHTML(String(dados.linhasLidas || 0))}</p>
+        <p>Itens válidos: ${escaparHTML(String(dados.recebidos || 0))}</p>
+        <p>Novos: ${escaparHTML(String(dados.novos || 0))}</p>
+        <p>Atualizados: ${escaparHTML(String(dados.atualizados || 0))}</p>
+        <p><b>Total na base: ${escaparHTML(String(dados.totalNaBase || 0))}</b></p>
+    `;
+}
+
+async function importarBaseFront(tipo) {
+    limparAviso();
+
+    const nomeTipo = tipo === "Produtos" ? "Produtos" : "Ajudantes";
+    const rota = tipo === "Produtos" ? "/produtos/importar" : "/ajudantes/importar";
+
+    const input = document.getElementById("arquivo" + tipo);
+    const botao = document.getElementById("btnImportar" + tipo);
+    const bloco = document.getElementById("resultado" + tipo);
+
+    const arquivo = input.files && input.files[0];
+
+    if (!arquivo) {
+        mostrarResultadoImportacao(tipo, null, "Escolha um arquivo .csv ou .xlsx antes de importar.");
+        return;
+    }
+
+    if (arquivo.size > LIMITE_ARQUIVO_MB * 1024 * 1024) {
+        mostrarResultadoImportacao(
+            tipo, null,
+            "Arquivo acima de " + LIMITE_ARQUIVO_MB + " MB. Divida a planilha em partes."
+        );
+        return;
+    }
+
+    const textoOriginal = botao.textContent;
+
+    botao.disabled = true;
+    botao.textContent = "IMPORTANDO...";
+    bloco.hidden = true;
+
+    try {
+        const lido = await arquivoParaBase64(arquivo);
+
+        const resposta = await apiFetch(RP_BASE + rota, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({
+                nomeArquivo: lido.nome,
+                arquivo: lido.base64
+            })
+        });
+
+        if (resposta.status === 403) {
+            mostrarResultadoImportacao(tipo, null, "Sua sessão não tem permissão para importar. Use o acesso de liderança.");
+            return;
+        }
+
+        let dados = null;
+
+        try {
+            dados = await resposta.json();
+        } catch (e) {
+            dados = null;
+        }
+
+        if (!resposta.ok || !dados || !dados.sucesso) {
+            mostrarResultadoImportacao(
+                tipo, null,
+                (dados && dados.erro) || "Falha ao importar o arquivo."
+            );
+            return;
+        }
+
+        mostrarResultadoImportacao(tipo, dados);
+
+        input.value = "";
+
+        // Recarrega as bases e atualiza os combos dos formulários
+        await carregarBases();
+        atualizarStatusBases();
+    } catch (erro) {
+        console.error(erro);
+        mostrarResultadoImportacao(tipo, null, "Falha de conexão ao importar.");
+    } finally {
+        botao.disabled = false;
+        botao.textContent = textoOriginal;
+    }
+}
+
+function atualizarStatusBases() {
+    const produtos = document.getElementById("statusBaseProdutos");
+    const ajudantes = document.getElementById("statusBaseAjudantes");
+
+    if (produtos) {
+        produtos.textContent = estado.produtos.length +
+            " produto(s) na base.";
+    }
+
+    if (ajudantes) {
+        ajudantes.textContent = estado.ajudantes.length +
+            " ajudante(s) na base.";
+    }
+}
+
+function configurarImportacao() {
+    document.getElementById("btnImportarProdutos")
+        .addEventListener("click", function () {
+            importarBaseFront("Produtos");
+        });
+
+    document.getElementById("btnImportarAjudantes")
+        .addEventListener("click", function () {
+            importarBaseFront("Ajudantes");
+        });
+}
+
+async function ajustarBasesPorNivel() {
+    const botaoAba = document.getElementById("abaBasesBtn");
+    const nivel = await nivelSessao();
+
+    if (nivel !== "lideranca") {
+        botaoAba.hidden = true;
+        document.getElementById("abaBases").hidden = true;
+        return;
+    }
+
+    botaoAba.hidden = false;
+    atualizarStatusBases();
 }
 
 document.addEventListener("DOMContentLoaded", iniciarRepack);
