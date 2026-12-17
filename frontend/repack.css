@@ -1,0 +1,323 @@
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&display=swap');
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #0B0B0B;
+    color: white;
+    font-family: 'Montserrat', sans-serif;
+}
+
+.container {
+    max-width: 900px;
+    margin: auto;
+    padding: 20px;
+}
+
+.logo {
+    display: block;
+    margin: auto;
+    width: 180px;
+    margin-bottom: 10px;
+}
+
+.header h1 {
+    margin: 10px 0 25px;
+    color: #FFE600;
+    font-size: 20px;
+    font-weight: 700;
+    text-align: center;
+}
+
+/* ============ ABAS ============ */
+
+.abas {
+    display: flex;
+    gap: 6px;
+    background: #151515;
+    border: 1px solid #222;
+    border-radius: 12px;
+    padding: 6px;
+    margin-bottom: 18px;
+}
+
+.aba {
+    flex: 1;
+    margin: 0;
+    padding: 12px;
+    background: transparent;
+    color: #c4c4c4;
+    border: none;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.aba:hover {
+    background: #202020;
+    color: #FFE600;
+}
+
+.aba.ativo {
+    background: #FFE600;
+    color: #000000;
+}
+
+/* ============ CARDS E CAMPOS ============ */
+
+.card {
+    background: #151515;
+    border: 1px solid #222;
+    border-radius: 15px;
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+.rotulo {
+    display: block;
+    margin: 18px 0 7px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: #9a9a9a;
+}
+
+.card .rotulo:first-child {
+    margin-top: 0;
+}
+
+input[type="text"],
+input[type="date"],
+input[type="number"] {
+    width: 100%;
+    padding: 13px;
+    background: #151515;
+    border: 2px solid #333;
+    border-radius: 10px;
+    color: white;
+    font-family: inherit;
+    font-size: 14px;
+}
+
+input:focus {
+    outline: none;
+    border-color: #FFE600;
+}
+
+input[type="date"] {
+    color-scheme: dark;
+}
+
+.base-status {
+    margin: 0 0 14px;
+    font-size: 12px;
+    color: #9a9a9a;
+}
+
+/* ============ COMBO PESQUISÁVEL ============ */
+
+.combo {
+    position: relative;
+}
+
+.combo-campo {
+    width: 100%;
+}
+
+.combo.preenchido .combo-campo {
+    border-color: #3f7d47;
+}
+
+.combo-lista {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 6px);
+    background: #1a1a1a;
+    border: 1px solid #333;
+    border-radius: 12px;
+    max-height: 260px;
+    overflow-y: auto;
+    z-index: 50;
+    padding: 6px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+
+.combo-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    padding: 10px;
+    color: #d8d8d8;
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.combo-item:hover,
+.combo-item.ativo {
+    background: #FFE600;
+    color: #000000;
+}
+
+.combo-cod {
+    flex: 0 0 auto;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #9a9a9a;
+}
+
+.combo-item:hover .combo-cod,
+.combo-item.ativo .combo-cod {
+    color: #000000;
+}
+
+.combo-nome {
+    flex: 1;
+}
+
+.combo-vazio {
+    margin: 0;
+    padding: 10px;
+    color: #9a9a9a;
+    font-size: 13px;
+}
+
+/* ============ TOGGLES ============ */
+
+.toggle {
+    display: flex;
+    gap: 8px;
+}
+
+.toggle button {
+    flex: 1;
+    padding: 13px;
+    background: #151515;
+    border: 2px solid #333;
+    border-radius: 10px;
+    color: #c4c4c4;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.toggle button:hover {
+    border-color: #555;
+}
+
+.toggle button.ativo {
+    background: #FFE600;
+    border-color: #FFE600;
+    color: #000000;
+}
+
+/* ============ BOTÕES ============ */
+
+.btn-principal {
+    width: 100%;
+    margin-top: 22px;
+    padding: 16px;
+    background: #FFE600;
+    color: #000000;
+    border: none;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+}
+
+.btn-principal:hover {
+    background: #FFD000;
+}
+
+.btn-principal:disabled {
+    background: #333333;
+    color: #777777;
+    cursor: not-allowed;
+}
+
+.btn-secundario {
+    width: 100%;
+    margin-top: 14px;
+    padding: 13px;
+    background: #1A1A1A;
+    color: #FFE600;
+    border: 2px solid #FFE600;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.btn-secundario:hover {
+    background: #222222;
+}
+
+/* ============ AVISO E SUCESSO ============ */
+
+.aviso {
+    display: none;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    margin-bottom: 14px;
+}
+
+.aviso.visivel {
+    display: block;
+}
+
+.aviso.erro {
+    background: #2a1a1a;
+    border: 1px solid #c62828;
+    color: #ff9b9b;
+}
+
+.aviso.ok {
+    background: #1a2a1a;
+    border: 1px solid #3f7d47;
+    color: #9be0a4;
+}
+
+.sucesso {
+    background: #151515;
+    border: 1px solid #3f7d47;
+    border-radius: 15px;
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+.sucesso h2 {
+    margin: 0 0 12px;
+    font-size: 14px;
+    color: #9be0a4;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+}
+
+.sucesso p {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: #c4c4c4;
+}
+
+.sucesso b {
+    color: white;
+}

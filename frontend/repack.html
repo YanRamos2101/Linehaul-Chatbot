@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Repack | CDR Fulfillment</title>
+
+    <link rel="stylesheet" href="nav.css">
+    <link rel="stylesheet" href="repack.css">
+
+</head>
+
+<body data-page="repack">
+
+    <div id="navHub"></div>
+
+    <div class="container">
+
+        <div class="header">
+
+            <img src="logo.png" alt="logo" class="logo">
+            <h1>REPACK</h1>
+
+        </div>
+
+        <div class="abas" role="tablist">
+
+            <button class="aba ativo" type="button" data-aba="caixas" role="tab">
+                Caixas Repecadas
+            </button>
+
+            <button class="aba" type="button" data-aba="despejo" role="tab">
+                Produto Despejado
+            </button>
+
+        </div>
+
+        <div id="aviso" class="aviso"></div>
+
+        <p id="baseStatus" class="base-status">Carregando bases...</p>
+
+        <!-- ============ CAIXAS REPECADAS ============ -->
+
+        <div id="abaCaixas" class="painel-aba">
+
+            <div id="sucessoCaixas" class="sucesso" hidden></div>
+
+            <form id="formCaixa" class="card" novalidate>
+
+                <label class="rotulo" for="dataCaixa">Data</label>
+                <input type="date" id="dataCaixa">
+
+                <label class="rotulo" for="ajudanteCaixa">Ajudante</label>
+                <div class="combo" id="comboAjudante">
+                    <input
+                        type="text"
+                        id="ajudanteCaixa"
+                        class="combo-campo"
+                        placeholder="Digite o nome do ajudante"
+                        autocomplete="off">
+                    <div class="combo-lista" hidden></div>
+                </div>
+
+                <label class="rotulo">Turno</label>
+                <div class="toggle" id="toggleTurno">
+                    <button type="button" data-turno="A">Turno A</button>
+                    <button type="button" data-turno="B">Turno B</button>
+                </div>
+
+                <label class="rotulo" for="produtoCaixa">Produto</label>
+                <div class="combo" id="comboProdutoCaixa">
+                    <input
+                        type="text"
+                        id="produtoCaixa"
+                        class="combo-campo"
+                        placeholder="Digite o código ou o nome"
+                        autocomplete="off">
+                    <div class="combo-lista" hidden></div>
+                </div>
+
+                <label class="rotulo" for="quantidadeCaixa">Quantidade de caixas repecadas</label>
+                <input type="number" id="quantidadeCaixa" min="1" step="1" inputmode="numeric" placeholder="0">
+
+                <button type="submit" id="btnSalvarCaixa" class="btn-principal">
+                    REGISTRAR CAIXAS
+                </button>
+
+            </form>
+
+        </div>
+
+        <!-- ============ PRODUTO DESPEJADO ============ -->
+
+        <div id="abaDespejo" class="painel-aba" hidden>
+
+            <div id="sucessoDespejo" class="sucesso" hidden></div>
+
+            <form id="formDespejo" class="card" novalidate>
+
+                <label class="rotulo" for="dataDespejo">Data</label>
+                <input type="date" id="dataDespejo">
+
+                <label class="rotulo" for="produtoDespejo">Produto</label>
+                <div class="combo" id="comboProdutoDespejo">
+                    <input
+                        type="text"
+                        id="produtoDespejo"
+                        class="combo-campo"
+                        placeholder="Digite o código ou o nome"
+                        autocomplete="off">
+                    <div class="combo-lista" hidden></div>
+                </div>
+
+                <label class="rotulo">Unidade</label>
+                <div class="toggle" id="toggleUnidade">
+                    <button type="button" data-unidade="caixa">Caixa</button>
+                    <button type="button" data-unidade="unidade">Unidade</button>
+                </div>
+
+                <label class="rotulo" for="quantidadeDespejo">Quantidade</label>
+                <input type="number" id="quantidadeDespejo" min="0.01" step="0.01" inputmode="decimal" placeholder="0">
+
+                <button type="submit" id="btnSalvarDespejo" class="btn-principal">
+                    REGISTRAR DESPEJO
+                </button>
+
+            </form>
+
+        </div>
+
+    </div>
+
+    <script src="sessao.js"></script>
+    <script src="nav.js"></script>
+    <script src="utils.js"></script>
+    <script src="repack.js"></script>
+
+</body>
+
+</html>

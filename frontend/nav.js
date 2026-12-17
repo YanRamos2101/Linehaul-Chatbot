@@ -6,6 +6,7 @@ const MENU_HUB = [
     { id: "fulfillment", label: "Fulfillment",          href: "index.html",      icone: "🚛" },
     { id: "consultas",   label: "Consulta",             href: "consultas.html",  icone: "🔎" },
     { id: "descarga",    label: "Descarga de Veículos", href: "descarga.html",   icone: "🏗️", pronto: true },
+    { id: "repack",      label: "Repack",               href: "repack.html",     icone: "📦", pronto: true },
     { id: "assistente",  label: "Assistente",           href: "assistente.html", icone: "💬", pronto: false }
 ];
 
