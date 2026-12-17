@@ -513,10 +513,14 @@ function configurarAbas() {
 
             document.getElementById("abaCaixas").hidden = alvo !== "caixas";
             document.getElementById("abaDespejo").hidden = alvo !== "despejo";
+            document.getElementById("abaConsulta").hidden = alvo !== "consulta";
+
+            if (alvo === "consulta" && !consultaRepack.carregada) {
+                buscarRepack();
+            }
         });
     });
 }
-
 // ====================================
 // INICIALIZAÇÃO
 // ====================================
@@ -532,10 +536,292 @@ function iniciarRepack() {
     configurarToggle("toggleTurno", "turno", "turno");
     configurarToggle("toggleUnidade", "unidade", "unidade");
 
+    configurarTipoRepack();
+    configurarToggle("toggleFiltroTurno", "filtroTurno", "turno");
+    configurarToggle("toggleFiltroUnidade", "filtroUnidade", "unidade");
+
     document.getElementById("formCaixa").addEventListener("submit", registrarCaixa);
     document.getElementById("formDespejo").addEventListener("submit", registrarDespejo);
 
+    document.getElementById("btnBuscarRepack").addEventListener("click", buscarRepack);
+    document.getElementById("btnExportarRepack").addEventListener("click", exportarRepack);
+    document.getElementById("btnLimparRepack").addEventListener("click", limparFiltrosRepack);
+
+    ["cDe", "cAte", "cProduto"].forEach(function (id) {
+        document.getElementById(id).addEventListener("keydown", function (evento) {
+            if (evento.key === "Enter") buscarRepack();
+        });
+    });
+
+    ajustarExportacaoPorNivel();
     carregarBases();
+}
+
+// ====================================
+// CONSULTA E EXPORTAÇÃO
+// ====================================
+const consultaRepack = {
+    tipo: "caixas",
+    carregada: false
+};
+
+function montarQueryConsulta() {
+    const partes = [];
+
+    const de = document.getElementById("cDe").value;
+    const ate = document.getElementById("cAte").value;
+    const produto = document.getElementById("cProduto").value.trim();
+
+    if (de) partes.push("de=" + encodeURIComponent(de));
+    if (ate) partes.push("ate=" + encodeURIComponent(ate));
+    if (produto) partes.push("produto=" + encodeURIComponent(produto));
+
+    if (consultaRepack.tipo === "caixas" && estado.filtroTurno) {
+        partes.push("turno=" + encodeURIComponent(estado.filtroTurno));
+    }
+
+    if (consultaRepack.tipo === "despejos" && estado.filtroUnidade) {
+        partes.push("unidade=" + encodeURIComponent(estado.filtroUnidade));
+    }
+
+    return partes.length ? "?" + partes.join("&") : "";
+}
+
+function periodoConsultaValido() {
+    const de = document.getElementById("cDe").value;
+    const ate = document.getElementById("cAte").value;
+
+    if (de && ate && de > ate) {
+        alert("A data inicial não pode ser maior que a data final.");
+        return false;
+    }
+
+    return true;
+}
+
+async function buscarRepack() {
+    if (!periodoConsultaValido()) return;
+
+    limparAviso();
+
+    const lista = document.getElementById("listaRepack");
+    const resumo = document.getElementById("resumoRepack");
+
+    lista.innerHTML = "<p class='vazio'>Carregando...</p>";
+    resumo.textContent = "";
+
+    const rota = consultaRepack.tipo === "caixas"
+        ? "/repack/caixas"
+        : "/repack/despejos";
+
+    try {
+        const resposta = await apiFetch(RP_BASE + rota + montarQueryConsulta());
+
+        if (!resposta.ok) {
+            lista.innerHTML = "<p class='vazio'>Erro ao consultar o repack.</p>";
+            return;
+        }
+
+        const dados = await resposta.json();
+
+        if (!Array.isArray(dados)) {
+            lista.innerHTML = "<p class='vazio'>Resposta inesperada do servidor.</p>";
+            return;
+        }
+
+        consultaRepack.carregada = true;
+        renderizarRepack(dados);
+    } catch (erro) {
+        console.error(erro);
+        lista.innerHTML = "<p class='vazio'>Falha de conexão ao consultar.</p>";
+    }
+}
+
+function renderizarRepack(lista) {
+    const container = document.getElementById("listaRepack");
+    const resumo = document.getElementById("resumoRepack");
+
+    container.innerHTML = "";
+
+    if (!lista.length) {
+        container.innerHTML = "<p class='vazio'>Nenhum registro encontrado.</p>";
+        resumo.textContent = "";
+        return;
+    }
+
+    let texto = lista.length + " registro(s)";
+
+    if (lista.length === 2000) {
+        texto += " (limite da tela, refine o período)";
+    }
+
+    if (consultaRepack.tipo === "caixas") {
+        const total = lista.reduce(function (soma, item) {
+            return soma + Number(item.quantidade || 0);
+        }, 0);
+
+        texto += " · total: " + total + " caixa(s)";
+    } else {
+        const caixas = lista
+            .filter(function (item) { return item.unidade === "caixa"; })
+            .reduce(function (soma, item) {
+                return soma + Number(item.quantidade || 0);
+            }, 0);
+
+        const unidades = lista
+            .filter(function (item) { return item.unidade === "unidade"; })
+            .reduce(function (soma, item) {
+                return soma + Number(item.quantidade || 0);
+            }, 0);
+
+        texto += " · " + caixas + " caixa(s) e " + unidades + " unidade(s)";
+    }
+
+    resumo.textContent = texto;
+
+    lista.forEach(function (item) {
+        const data = formatarDataBR(String(item.data || "").slice(0, 10));
+        const quantidade = Number(item.quantidade || 0);
+
+        if (consultaRepack.tipo === "caixas") {
+            container.innerHTML += `
+                <div class="registro-card">
+                    <div class="registro-topo">
+                        <span class="registro-data">${escaparHTML(data)}</span>
+                        <span class="registro-badge">Turno ${escaparHTML(item.turno || "-")}</span>
+                    </div>
+                    <p class="registro-linha"><b>Ajudante:</b> ${escaparHTML(item.ajudante || "-")}</p>
+                    <p class="registro-linha"><b>Produto:</b> ${escaparHTML(item.produto || "-")}</p>
+                    ${item.codigo ? `<p class="registro-linha"><b>Código:</b> ${escaparHTML(item.codigo)}</p>` : ""}
+                    <p class="registro-qtd">${escaparHTML(String(quantidade))} caixa(s)</p>
+                </div>
+            `;
+        } else {
+            container.innerHTML += `
+                <div class="registro-card">
+                    <div class="registro-topo">
+                        <span class="registro-data">${escaparHTML(data)}</span>
+                        <span class="registro-badge">${escaparHTML(item.unidade || "-")}</span>
+                    </div>
+                    <p class="registro-linha"><b>Produto:</b> ${escaparHTML(item.produto || "-")}</p>
+                    ${item.codigo ? `<p class="registro-linha"><b>Código:</b> ${escaparHTML(item.codigo)}</p>` : ""}
+                    <p class="registro-qtd">${escaparHTML(String(quantidade))} ${escaparHTML(item.unidade || "")}(s)</p>
+                </div>
+            `;
+        }
+    });
+}
+
+async function exportarRepack() {
+    if (!periodoConsultaValido()) return;
+
+    const botao = document.getElementById("btnExportarRepack");
+    const textoOriginal = botao.textContent;
+
+    botao.disabled = true;
+    botao.textContent = "Gerando...";
+
+    const rota = consultaRepack.tipo === "caixas"
+        ? "/repack/caixas/export"
+        : "/repack/despejos/export";
+
+    try {
+        const resposta = await apiFetch(RP_BASE + rota + montarQueryConsulta());
+
+        if (resposta.status === 403) {
+            alert("Sua sessão não tem permissão para exportar. Use o acesso de liderança.");
+            return;
+        }
+
+        if (!resposta.ok) {
+            alert("Erro ao exportar. Tente novamente.");
+            return;
+        }
+
+        const blob = await resposta.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        const hoje = new Date().toISOString().slice(0, 10);
+        const nome = consultaRepack.tipo === "caixas"
+            ? "repack-caixas-" + hoje + ".xlsx"
+            : "repack-despejos-" + hoje + ".xlsx";
+
+        link.href = url;
+        link.download = nome;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    } catch (erro) {
+        console.error(erro);
+        alert("Falha de conexão ao exportar.");
+    } finally {
+        botao.disabled = false;
+        botao.textContent = textoOriginal;
+    }
+}
+
+function limparFiltrosRepack() {
+    document.getElementById("cDe").value = "";
+    document.getElementById("cAte").value = "";
+    document.getElementById("cProduto").value = "";
+
+    estado.filtroTurno = null;
+    estado.filtroUnidade = null;
+
+    document.querySelectorAll("#toggleFiltroTurno button").forEach(function (botao) {
+        botao.classList.remove("ativo");
+    });
+
+    document.querySelectorAll("#toggleFiltroUnidade button").forEach(function (botao) {
+        botao.classList.remove("ativo");
+    });
+
+    buscarRepack();
+}
+
+function configurarTipoRepack() {
+    const raiz = document.getElementById("toggleTipoRepack");
+    const botoes = raiz.querySelectorAll("button");
+
+    botoes.forEach(function (botao) {
+        botao.addEventListener("click", function () {
+            botoes.forEach(function (outro) {
+                outro.classList.remove("ativo");
+            });
+
+            botao.classList.add("ativo");
+            consultaRepack.tipo = botao.dataset.tipo;
+
+            const ehCaixa = consultaRepack.tipo === "caixas";
+
+            document.getElementById("grupoTurnoFiltro").hidden = !ehCaixa;
+            document.getElementById("grupoUnidadeFiltro").hidden = ehCaixa;
+
+            estado.filtroTurno = null;
+            estado.filtroUnidade = null;
+
+            document.querySelectorAll("#toggleFiltroTurno button").forEach(function (b) {
+                b.classList.remove("ativo");
+            });
+
+            document.querySelectorAll("#toggleFiltroUnidade button").forEach(function (b) {
+                b.classList.remove("ativo");
+            });
+
+            buscarRepack();
+        });
+    });
+}
+
+async function ajustarExportacaoPorNivel() {
+    const botao = document.getElementById("btnExportarRepack");
+    const nivel = await nivelSessao();
+
+    if (nivel !== "lideranca") {
+        botao.hidden = true;
+    }
 }
 
 document.addEventListener("DOMContentLoaded", iniciarRepack);

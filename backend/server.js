@@ -526,6 +526,7 @@ app.get("/exportar", exigirSessao("lideranca"), async (req, res) => {
     }
 });
 
+
 // ====================================
 // RESUMO DA HOME
 // ====================================
@@ -1092,8 +1093,10 @@ app.post("/ajudantes/importar", exigirSessao("lideranca"), function (req, res) {
 });
 
 // ====================================
-// REPACK — REGISTROS
+// REPACK — FILTROS E HELPERS
 // ====================================
+const LIMITE_LISTA_REPACK = 2000;
+
 function intervaloBRT(de, ate) {
     const intervalo = {};
 
@@ -1120,6 +1123,198 @@ function escaparRegex(texto) {
     return String(texto).replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
 }
 
+function montarFiltroCaixa(query) {
+    const filtro = {};
+
+    const periodo = intervaloBRT(query.de, query.ate);
+    if (periodo) filtro.data = periodo;
+
+    if (query.turno) {
+        const turno = String(query.turno).toUpperCase();
+
+        if (turno === "A" || turno === "B") filtro.turno = turno;
+    }
+
+    if (query.ajudante) {
+        filtro.ajudante = new RegExp(escaparRegex(String(query.ajudante).trim()), "i");
+    }
+
+    if (query.produto) {
+        const termo = escaparRegex(String(query.produto).trim());
+
+        filtro.$or = [
+            { produto: new RegExp(termo, "i") },
+            { codigo: new RegExp(termo, "i") }
+        ];
+    }
+
+    return filtro;
+}
+
+function montarFiltroDespejo(query) {
+    const filtro = {};
+
+    const periodo = intervaloBRT(query.de, query.ate);
+    if (periodo) filtro.data = periodo;
+
+    if (query.unidade) {
+        const unidade = String(query.unidade).toLowerCase();
+
+        if (unidade === "caixa" || unidade === "unidade") filtro.unidade = unidade;
+    }
+
+    if (query.produto) {
+        const termo = escaparRegex(String(query.produto).trim());
+
+        filtro.$or = [
+            { produto: new RegExp(termo, "i") },
+            { codigo: new RegExp(termo, "i") }
+        ];
+    }
+
+    return filtro;
+}
+
+// ====================================
+// REPACK — IMPORTAÇÃO DE BASES
+// ====================================
+async function importarBase(req, res, Modelo, rotulo) {
+    let leitura;
+
+    try {
+        leitura = await lerItens(req.body.arquivo, req.body.nomeArquivo);
+    } catch (erro) {
+        return res.status(400).json({
+            sucesso: false,
+            erro: "Não foi possível ler o arquivo: " + erro.message
+        });
+    }
+
+    if (!leitura.itens.length) {
+        return res.status(400).json({
+            sucesso: false,
+            erro: "Nenhum item válido encontrado. A base atual não foi alterada."
+        });
+    }
+
+    if (leitura.itens.length > 20000) {
+        return res.status(400).json({
+            sucesso: false,
+            erro: "Arquivo com mais de 20.000 linhas. Divida em partes."
+        });
+    }
+
+    try {
+        const agora = new Date();
+
+        const operacoes = leitura.itens.map(function (item) {
+            return {
+                updateOne: {
+                    filter: { codigo: item.codigo },
+                    update: {
+                        $set: {
+                            nome: item.nome,
+                            importadoEm: agora
+                        }
+                    },
+                    upsert: true
+                }
+            };
+        });
+
+        const resultado = await Modelo.bulkWrite(operacoes, { ordered: false });
+
+        console.log(
+            "📥 Importação de " + rotulo + " por " + req.sessao.nivel +
+            ": " + leitura.itens.length + " itens, " +
+            (resultado.upsertedCount || 0) + " novos, " +
+            (resultado.modifiedCount || 0) + " atualizados"
+        );
+
+        res.json({
+            sucesso: true,
+            linhasLidas: leitura.linhasLidas,
+            delimitador: leitura.delimitador,
+            recebidos: leitura.itens.length,
+            novos: resultado.upsertedCount || 0,
+            atualizados: resultado.modifiedCount || 0,
+            totalNaBase: await Modelo.countDocuments()
+        });
+    } catch (erro) {
+        console.error("❌ Erro ao importar " + rotulo, erro);
+
+        res.status(500).json({
+            sucesso: false,
+            erro: "Falha ao gravar a base: " + erro.message
+        });
+    }
+}
+
+// ====================================
+// PRODUTOS
+// ====================================
+app.get("/produtos", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const filtro = {};
+
+        if (req.query.busca) {
+            const termo = escaparRegex(String(req.query.busca).trim());
+
+            filtro.$or = [
+                { nome: new RegExp(termo, "i") },
+                { codigo: new RegExp(termo, "i") }
+            ];
+        }
+
+        const lista = await Produto
+            .find(filtro)
+            .select("codigo nome")
+            .sort({ nome: 1 });
+
+        res.json(lista);
+    } catch (erro) {
+        res.status(500).json({ erro: erro.message });
+    }
+});
+
+app.post("/produtos/importar", exigirSessao("lideranca"), function (req, res) {
+    importarBase(req, res, Produto, "produtos");
+});
+
+// ====================================
+// AJUDANTES
+// ====================================
+app.get("/ajudantes", exigirSessao("operacao", "lideranca"), async (req, res) => {
+    try {
+        const filtro = {};
+
+        if (req.query.busca) {
+            const termo = escaparRegex(String(req.query.busca).trim());
+
+            filtro.$or = [
+                { nome: new RegExp(termo, "i") },
+                { codigo: new RegExp(termo, "i") }
+            ];
+        }
+
+        const lista = await Ajudante
+            .find(filtro)
+            .select("codigo nome")
+            .sort({ nome: 1 });
+
+        res.json(lista);
+    } catch (erro) {
+        res.status(500).json({ erro: erro.message });
+    }
+});
+
+app.post("/ajudantes/importar", exigirSessao("lideranca"), function (req, res) {
+    importarBase(req, res, Ajudante, "ajudantes");
+});
+
+// ====================================
+// REPACK — REGISTRO DE CAIXAS
+// ====================================
 app.post("/repack/caixas", exigirSessao("operacao", "lideranca"), async (req, res) => {
     try {
         const corpo = req.body || {};
@@ -1191,25 +1386,10 @@ app.post("/repack/caixas", exigirSessao("operacao", "lideranca"), async (req, re
 
 app.get("/repack/caixas", exigirSessao("operacao", "lideranca"), async (req, res) => {
     try {
-        const filtro = {};
-
-        const periodo = intervaloBRT(req.query.de, req.query.ate);
-
-        if (periodo) filtro.data = periodo;
-        if (req.query.turno) filtro.turno = String(req.query.turno).toUpperCase();
-
-        if (req.query.ajudante) {
-            filtro.ajudante = new RegExp(escaparRegex(req.query.ajudante), "i");
-        }
-
-        if (req.query.produto) {
-            filtro.produto = new RegExp(escaparRegex(req.query.produto), "i");
-        }
-
         const lista = await RepackCaixa
-            .find(filtro)
+            .find(montarFiltroCaixa(req.query))
             .sort({ data: -1, criadoEm: -1 })
-            .limit(500);
+            .limit(LIMITE_LISTA_REPACK);
 
         res.json(lista);
     } catch (erro) {
@@ -1217,6 +1397,9 @@ app.get("/repack/caixas", exigirSessao("operacao", "lideranca"), async (req, res
     }
 });
 
+// ====================================
+// REPACK — REGISTRO DE DESPEJO
+// ====================================
 app.post("/repack/despejos", exigirSessao("operacao", "lideranca"), async (req, res) => {
     try {
         const corpo = req.body || {};
@@ -1279,23 +1462,155 @@ app.post("/repack/despejos", exigirSessao("operacao", "lideranca"), async (req, 
 
 app.get("/repack/despejos", exigirSessao("operacao", "lideranca"), async (req, res) => {
     try {
-        const filtro = {};
-
-        const periodo = intervaloBRT(req.query.de, req.query.ate);
-
-        if (periodo) filtro.data = periodo;
-        if (req.query.unidade) filtro.unidade = String(req.query.unidade).toLowerCase();
-
-        if (req.query.produto) {
-            filtro.produto = new RegExp(escaparRegex(req.query.produto), "i");
-        }
-
         const lista = await RepackDespejo
-            .find(filtro)
+            .find(montarFiltroDespejo(req.query))
             .sort({ data: -1, criadoEm: -1 })
-            .limit(500);
+            .limit(LIMITE_LISTA_REPACK);
 
         res.json(lista);
+    } catch (erro) {
+        res.status(500).json({ erro: erro.message });
+    }
+});
+
+// ====================================
+// REPACK — PLANILHA E EXPORTAÇÃO
+// ====================================
+async function montarPlanilhaRepack(lista, tipo) {
+    const workbook = new ExcelJS.Workbook();
+
+    const sheet = workbook.addWorksheet(
+        tipo === "caixas" ? "Caixas repecadas" : "Produto despejado",
+        { views: [{ state: "frozen", ySplit: 1 }] }
+    );
+
+    if (tipo === "caixas") {
+        sheet.columns = [
+            { header: "Data", key: "data", width: 20 },
+            { header: "Ajudante", key: "ajudante", width: 26 },
+            { header: "Turno", key: "turno", width: 8 },
+            { header: "Código", key: "codigo", width: 12 },
+            { header: "Produto", key: "produto", width: 55 },
+            { header: "Caixas", key: "quantidade", width: 10 }
+        ];
+    } else {
+        sheet.columns = [
+            { header: "Data", key: "data", width: 20 },
+            { header: "Código", key: "codigo", width: 12 },
+            { header: "Produto", key: "produto", width: 55 },
+            { header: "Quantidade", key: "quantidade", width: 12 },
+            { header: "Unidade", key: "unidade", width: 10 }
+        ];
+    }
+
+    const cabecalho = sheet.getRow(1);
+
+    cabecalho.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    cabecalho.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF1A1A1A" }
+    };
+
+    lista.forEach(function (item) {
+        if (tipo === "caixas") {
+            sheet.addRow({
+                data: item.data ? formatarDataExcel(item.data) : "",
+                ajudante: item.ajudante || "",
+                turno: item.turno || "",
+                codigo: item.codigo || "",
+                produto: item.produto || "",
+                quantidade: Number(item.quantidade || 0)
+            });
+        } else {
+            sheet.addRow({
+                data: item.data ? formatarDataExcel(item.data) : "",
+                codigo: item.codigo || "",
+                produto: item.produto || "",
+                quantidade: Number(item.quantidade || 0),
+                unidade: item.unidade || ""
+            });
+        }
+    });
+
+    sheet.addRow({});
+
+    if (tipo === "caixas") {
+        const total = lista.reduce(function (soma, item) {
+            return soma + Number(item.quantidade || 0);
+        }, 0);
+
+        const linha = sheet.addRow({
+            produto: "TOTAL DE CAIXAS",
+            quantidade: total
+        });
+
+        linha.font = { bold: true };
+    } else {
+        const emCaixas = lista
+            .filter(function (item) { return item.unidade === "caixa"; })
+            .reduce(function (soma, item) {
+                return soma + Number(item.quantidade || 0);
+            }, 0);
+
+        const emUnidades = lista
+            .filter(function (item) { return item.unidade === "unidade"; })
+            .reduce(function (soma, item) {
+                return soma + Number(item.quantidade || 0);
+            }, 0);
+
+        const linhaCaixas = sheet.addRow({
+            produto: "TOTAL EM CAIXAS",
+            quantidade: emCaixas
+        });
+
+        const linhaUnidades = sheet.addRow({
+            produto: "TOTAL EM UNIDADES",
+            quantidade: emUnidades
+        });
+
+        linhaCaixas.font = { bold: true };
+        linhaUnidades.font = { bold: true };
+    }
+
+    return workbook.xlsx.writeBuffer();
+}
+
+function enviarPlanilhaRepack(res, buffer, nome) {
+    res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+
+    res.setHeader("Content-Disposition", 'attachment; filename="' + nome + '"');
+    res.send(Buffer.from(buffer));
+}
+
+app.get("/repack/caixas/export", exigirSessao("lideranca"), async (req, res) => {
+    try {
+        const lista = await RepackCaixa
+            .find(montarFiltroCaixa(req.query))
+            .sort({ data: -1, criadoEm: -1 });
+
+        const buffer = await montarPlanilhaRepack(lista, "caixas");
+        const hoje = new Date().toISOString().slice(0, 10);
+
+        enviarPlanilhaRepack(res, buffer, "repack-caixas-" + hoje + ".xlsx");
+    } catch (erro) {
+        res.status(500).json({ erro: erro.message });
+    }
+});
+
+app.get("/repack/despejos/export", exigirSessao("lideranca"), async (req, res) => {
+    try {
+        const lista = await RepackDespejo
+            .find(montarFiltroDespejo(req.query))
+            .sort({ data: -1, criadoEm: -1 });
+
+        const buffer = await montarPlanilhaRepack(lista, "despejos");
+        const hoje = new Date().toISOString().slice(0, 10);
+
+        enviarPlanilhaRepack(res, buffer, "repack-despejos-" + hoje + ".xlsx");
     } catch (erro) {
         res.status(500).json({ erro: erro.message });
     }

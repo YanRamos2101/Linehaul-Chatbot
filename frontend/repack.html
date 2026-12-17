@@ -35,6 +35,10 @@
                 Produto Despejado
             </button>
 
+            <button class="aba" type="button" data-aba="consulta" role="tab">
+                Consulta
+            </button>
+
         </div>
 
         <div id="aviso" class="aviso"></div>
@@ -127,6 +131,71 @@
                 </button>
 
             </form>
+
+        </div>
+
+        <!-- ============ CONSULTA ============ -->
+
+        <div id="abaConsulta" class="painel-aba" hidden>
+
+            <div class="card">
+
+                <label class="rotulo">Tipo de registro</label>
+                <div class="toggle" id="toggleTipoRepack">
+                    <button type="button" data-tipo="caixas" class="ativo">Caixas repecadas</button>
+                    <button type="button" data-tipo="despejos">Produto despejado</button>
+                </div>
+
+                <label class="rotulo" for="cDe">De</label>
+                <input type="date" id="cDe">
+
+                <label class="rotulo" for="cAte">Até</label>
+                <input type="date" id="cAte">
+
+                <label class="rotulo" for="cProduto">Produto</label>
+                <input
+                    type="text"
+                    id="cProduto"
+                    placeholder="Código ou nome (opcional)"
+                    autocomplete="off">
+
+                <div id="grupoTurnoFiltro">
+                    <label class="rotulo">Turno</label>
+                    <div class="toggle" id="toggleFiltroTurno">
+                        <button type="button" data-turno="A">Turno A</button>
+                        <button type="button" data-turno="B">Turno B</button>
+                    </div>
+                </div>
+
+                <div id="grupoUnidadeFiltro" hidden>
+                    <label class="rotulo">Unidade</label>
+                    <div class="toggle" id="toggleFiltroUnidade">
+                        <button type="button" data-unidade="caixa">Caixa</button>
+                        <button type="button" data-unidade="unidade">Unidade</button>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="barra-pesquisa">
+
+                <button id="btnBuscarRepack" type="button">
+                    Buscar
+                </button>
+
+                <button id="btnExportarRepack" type="button">
+                    Exportar Excel
+                </button>
+
+                <button id="btnLimparRepack" type="button" class="btn-limpar">
+                    Limpar
+                </button>
+
+            </div>
+
+            <p id="resumoRepack" class="resumo-repack"></p>
+
+            <div id="listaRepack"></div>
 
         </div>
 

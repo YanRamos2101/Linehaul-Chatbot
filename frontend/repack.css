@@ -321,3 +321,116 @@ input[type="date"] {
 .sucesso b {
     color: white;
 }
+/* ============ CONSULTA ============ */
+
+.barra-pesquisa {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.barra-pesquisa button {
+    flex: 1;
+    padding: 14px;
+    background: #FFE600;
+    color: #000000;
+    border: none;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.barra-pesquisa button:hover {
+    background: #FFD000;
+}
+
+.barra-pesquisa button:disabled {
+    background: #333333;
+    color: #777777;
+    cursor: not-allowed;
+}
+
+.barra-pesquisa .btn-limpar {
+    background: #333333;
+    color: white;
+    flex: 0 0 auto;
+    padding: 14px 20px;
+}
+
+.barra-pesquisa .btn-limpar:hover {
+    background: #444444;
+}
+
+.resumo-repack {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: #9a9a9a;
+}
+
+.registro-card {
+    background: #151515;
+    border: 1px solid #222;
+    border-radius: 15px;
+    padding: 15px;
+    margin-bottom: 15px;
+}
+
+.registro-topo {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.registro-data {
+    font-size: 15px;
+    font-weight: 700;
+    color: #FFE600;
+}
+
+.registro-badge {
+    flex: 0 0 auto;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #202020;
+    color: #9a9a9a;
+}
+
+.registro-linha {
+    margin: 5px 0 0;
+    font-size: 13px;
+    color: #b5b5b5;
+}
+
+.registro-linha b {
+    color: white;
+}
+
+.registro-qtd {
+    margin: 10px 0 0;
+    font-size: 20px;
+    font-weight: 700;
+    color: #FFE600;
+}
+
+.vazio {
+    color: #9a9a9a;
+    font-size: 14px;
+}
+
+@media (max-width: 600px) {
+    .barra-pesquisa {
+        flex-wrap: wrap;
+    }
+
+    .barra-pesquisa button {
+        flex: 1 1 100%;
+    }
+}
