@@ -401,25 +401,65 @@ app.delete("/movimentos/:id", exigirSessao("operacao", "lideranca"), async (req,
     }
 });
 
+// ====================================
+// FILTRO DE VIAGENS (usado por /consultas e /exportar)
+// ====================================
+function montarFiltroViagem(query) {
+    const filtro = {};
+
+    if (query.nf) {
+        filtro.nf = String(query.nf).trim();
+    }
+
+    if (query.placa) {
+        filtro.placa = String(query.placa)
+            .trim()
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, "");
+    }
+
+    if (query.motorista) {
+        const termo = String(query.motorista)
+            .replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
+
+        filtro.motorista = new RegExp(termo, "i");
+    }
+
+    // Periodo por data de criacao da viagem
+    if (query.de || query.ate) {
+        filtro.criadoEm = {};
+
+        if (query.de) {
+            const de = inicioDoDiaBRT(query.de);
+
+            if (de && !isNaN(de.getTime())) {
+                filtro.criadoEm.$gte = de;
+            }
+        }
+
+        if (query.ate) {
+            const ate = inicioDoDiaBRT(query.ate);
+
+            if (ate && !isNaN(ate.getTime())) {
+                filtro.criadoEm.$lte = new Date(ate.getTime() + 86400000 - 1);
+            }
+        }
+
+        if (Object.keys(filtro.criadoEm).length === 0) {
+            delete filtro.criadoEm;
+        }
+    }
+
+    return filtro;
+}
+
 // GET /consultas
 app.get("/consultas", exigirSessao("lideranca"), async (req, res) => {
     try {
-        const filtro = {};
+        const viagens = await Movimento
+            .find(montarFiltroViagem(req.query))
+            .sort({ criadoEm: -1 });
 
-        if (req.query.nf) {
-            filtro.nf = req.query.nf;
-        }
-
-        if (req.query.placa) {
-            filtro.placa = req.query.placa;
-        }
-
-        if (req.query.motorista) {
-            const termo = req.query.motorista.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
-            filtro.motorista = new RegExp(termo, "i");
-        }
-
-        const viagens = await Movimento.find(filtro).sort({ criadoEm: -1 });
         res.json(viagens);
     } catch (erro) {
         res.status(500).json({ erro: erro.message });
@@ -429,7 +469,9 @@ app.get("/consultas", exigirSessao("lideranca"), async (req, res) => {
 // GET /exportar
 app.get("/exportar", exigirSessao("lideranca"), async (req, res) => {
     try {
-        const viagens = await Movimento.find().sort({ criadoEm: -1 });
+        const viagens = await Movimento
+            .find(montarFiltroViagem(req.query))
+            .sort({ criadoEm: -1 });
 
         const workbook = new ExcelJS.Workbook();
         const sheet = workbook.addWorksheet("Viagens");
